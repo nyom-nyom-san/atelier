@@ -1,0 +1,6 @@
+{
+  "name": "NFC. — Networking Featured Clothing",
+  "description": "Smart apparel NFC platform for founders and tech leaders. Tap sleeves to connect, exchange credentials, and manage contacts in an Apple Wallet-inspired card stack.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

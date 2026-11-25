@@ -1,0 +1,299 @@
+{
+  "entities": {
+    "UserWorkspace": {
+      "title": "UserWorkspace",
+      "description": "Private wearer workspace preferences, custom deck names, sort order, and active wearer profile.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Authenticated user UID owning this workspace.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "sortOrder": {
+          "type": "string",
+          "description": "Saved stack sort order preference.",
+          "enum": ["recent", "met-date", "alpha"],
+          "maxLength": 16
+        },
+        "decks": {
+          "type": "array",
+          "description": "Custom and default wallet deck names."
+        },
+        "myProfile": {
+          "type": "object",
+          "description": "Wearer business card profile and garment wardrobe."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": ["ownerId", "sortOrder", "decks", "myProfile", "createdAt", "updatedAt"]
+    },
+    "WalletCard": {
+      "title": "WalletCard",
+      "description": "A collected NFC smart-garment business card saved inside a wearer's wallet.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "role": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "company": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "stage": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "tagline": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "bio": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "oneLinerPitch": {
+          "type": "string",
+          "maxLength": 280
+        },
+        "seeking": {
+          "type": "array"
+        },
+        "offering": {
+          "type": "array"
+        },
+        "tags": {
+          "type": "array"
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "twitter": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "github": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "calendarUrl": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "location": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "metAt": {
+          "type": "object"
+        },
+        "receivedAt": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "privateNotes": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "isVerifiedSleeve": {
+          "type": "boolean"
+        },
+        "avatarInitials": {
+          "type": "string",
+          "maxLength": 4
+        },
+        "avatarSeed": {
+          "type": "number"
+        },
+        "division": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "expertise": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "deck": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "cardStock": {
+          "type": "string",
+          "enum": ["obsidian", "bone"],
+          "maxLength": 16
+        },
+        "isPinned": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "name",
+        "role",
+        "company",
+        "location",
+        "metAt",
+        "deck",
+        "isVerifiedSleeve",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PublicSleeveCard": {
+      "title": "PublicSleeveCard",
+      "description": "Publicly resolvable NFC garment credential keyed by nfcCode so /c/<code> links resolve on any visitor's phone without query payloads.",
+      "type": "object",
+      "properties": {
+        "nfcCode": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 16,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "role": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "company": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "location": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "oneLinerPitch": {
+          "type": "string",
+          "maxLength": 280
+        },
+        "bio": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "seeking": {
+          "type": "array"
+        },
+        "offering": {
+          "type": "array"
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "calendarUrl": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "garment": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "cuff": {
+          "type": "string",
+          "enum": ["left-cuff", "right-cuff", "lapel"],
+          "maxLength": 16
+        },
+        "isActive": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "nfcCode",
+        "ownerId",
+        "name",
+        "role",
+        "company",
+        "location",
+        "garment",
+        "cuff",
+        "isActive",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserWorkspace" },
+      "description": "Private wearer workspace preferences, decks, sort order, and active wearer profile."
+    },
+    "/users/{userId}/cards/{cardId}": {
+      "schema": { "$ref": "#/entities/WalletCard" },
+      "description": "Private subcollection of collected business cards, private notes, deck assignments, and pins owned by userId."
+    },
+    "/publicCards/{nfcCode}": {
+      "schema": { "$ref": "#/entities/PublicSleeveCard" },
+      "description": "Publicly readable (get-only) garment sleeve card records mapped by 4-digit nfcCode for /c/<code> URL resolution."
+    }
+  }
+}

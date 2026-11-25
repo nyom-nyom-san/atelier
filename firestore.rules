@@ -1,0 +1,317 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Global Primitive Helpers
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isBoundedString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isOptionalString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isStringList(listVal, minLen, maxLen, firstItemMax) {
+      return listVal is list
+        && listVal.size() >= minLen
+        && listVal.size() <= maxLen
+        && (listVal.size() == 0 || (listVal[0] is string && listVal[0].size() <= firstItemMax));
+    }
+
+    function isValidMetContext(metAt) {
+      return metAt is map
+        && metAt.keys().hasAll(['date', 'event', 'garmentType', 'sleeveLocation', 'nfcUid'])
+        && metAt.keys().hasOnly(['date', 'event', 'garmentType', 'sleeveLocation', 'nfcUid'])
+        && isBoundedString(metAt.date, 1, 32)
+        && isBoundedString(metAt.event, 0, 120)
+        && isBoundedString(metAt.garmentType, 1, 120)
+        && (metAt.sleeveLocation in ['left-cuff', 'right-cuff', 'lapel'])
+        && isBoundedString(metAt.nfcUid, 1, 32);
+    }
+
+    function isValidMyProfileMap(p) {
+      return p is map
+        && p.keys().hasAll(['id', 'name', 'role', 'company', 'location', 'metAt'])
+        && p.keys().hasOnly([
+          'id', 'name', 'role', 'company', 'stage', 'tagline', 'bio', 'oneLinerPitch',
+          'seeking', 'offering', 'tags', 'email', 'phone', 'twitter', 'github',
+          'calendarUrl', 'location', 'metAt', 'isVerifiedSleeve', 'avatarInitials',
+          'avatarSeed', 'division', 'expertise', 'deck', 'cardStock', 'garments',
+          'activeGarmentId'
+        ])
+        && isBoundedString(p.id, 1, 128)
+        && isBoundedString(p.name, 1, 120)
+        && isBoundedString(p.role, 0, 120)
+        && isBoundedString(p.company, 1, 120)
+        && isBoundedString(p.location, 0, 120)
+        && isValidMetContext(p.metAt)
+        && (!('isVerifiedSleeve' in p) || p.isVerifiedSleeve is bool)
+        && (!('avatarSeed' in p) || p.avatarSeed is number)
+        && (!('cardStock' in p) || (p.cardStock in ['obsidian', 'bone']))
+        && (!('seeking' in p) || isStringList(p.seeking, 0, 10, 200))
+        && (!('offering' in p) || isStringList(p.offering, 0, 10, 200))
+        && (!('tags' in p) || isStringList(p.tags, 0, 15, 40))
+        && isOptionalString(p, 'stage', 80)
+        && isOptionalString(p, 'tagline', 240)
+        && isOptionalString(p, 'bio', 600)
+        && isOptionalString(p, 'oneLinerPitch', 280)
+        && isOptionalString(p, 'email', 160)
+        && isOptionalString(p, 'phone', 40)
+        && isOptionalString(p, 'twitter', 80)
+        && isOptionalString(p, 'github', 160)
+        && isOptionalString(p, 'calendarUrl', 240)
+        && isOptionalString(p, 'avatarInitials', 4)
+        && isOptionalString(p, 'division', 120)
+        && isOptionalString(p, 'expertise', 120)
+        && isOptionalString(p, 'deck', 32)
+        && isOptionalString(p, 'activeGarmentId', 128)
+        && (!('garments' in p) || (p.garments is list && p.garments.size() <= 20 && (p.garments.size() == 0 || p.garments[0] is map)));
+    }
+
+    // Standalone Validation Blueprint — UserWorkspace
+    function isValidUserWorkspace(data, userId) {
+      return data.keys().hasAll(['ownerId', 'sortOrder', 'decks', 'myProfile', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'sortOrder', 'decks', 'myProfile', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && (data.sortOrder in ['recent', 'met-date', 'alpha'])
+        && isStringList(data.decks, 1, 20, 32)
+        && isValidMyProfileMap(data.myProfile)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Standalone Validation Blueprint — WalletCard
+    function isValidWalletCard(data, userId, cardId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'name', 'role', 'company', 'location',
+          'metAt', 'deck', 'isVerifiedSleeve', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'name', 'role', 'company', 'stage', 'tagline', 'bio',
+          'oneLinerPitch', 'seeking', 'offering', 'tags', 'email', 'phone',
+          'twitter', 'github', 'calendarUrl', 'location', 'metAt', 'receivedAt',
+          'privateNotes', 'isVerifiedSleeve', 'avatarInitials', 'avatarSeed',
+          'division', 'expertise', 'deck', 'cardStock', 'isPinned',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.id == cardId
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isBoundedString(data.name, 1, 120)
+        && isBoundedString(data.role, 0, 120)
+        && isBoundedString(data.company, 1, 120)
+        && isBoundedString(data.location, 0, 120)
+        && isBoundedString(data.deck, 1, 32)
+        && data.isVerifiedSleeve is bool
+        && isValidMetContext(data.metAt)
+        && (!('isPinned' in data) || data.isPinned is bool)
+        && (!('avatarSeed' in data) || data.avatarSeed is number)
+        && (!('cardStock' in data) || (data.cardStock in ['obsidian', 'bone']))
+        && (!('seeking' in data) || isStringList(data.seeking, 0, 10, 200))
+        && (!('offering' in data) || isStringList(data.offering, 0, 10, 200))
+        && (!('tags' in data) || isStringList(data.tags, 0, 15, 40))
+        && isOptionalString(data, 'stage', 80)
+        && isOptionalString(data, 'tagline', 240)
+        && isOptionalString(data, 'bio', 600)
+        && isOptionalString(data, 'oneLinerPitch', 280)
+        && isOptionalString(data, 'email', 160)
+        && isOptionalString(data, 'phone', 40)
+        && isOptionalString(data, 'twitter', 80)
+        && isOptionalString(data, 'github', 160)
+        && isOptionalString(data, 'calendarUrl', 240)
+        && isOptionalString(data, 'receivedAt', 64)
+        && isOptionalString(data, 'privateNotes', 2000)
+        && isOptionalString(data, 'avatarInitials', 4)
+        && isOptionalString(data, 'division', 120)
+        && isOptionalString(data, 'expertise', 120)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Standalone Validation Blueprint — PublicSleeveCard
+    function isValidPublicSleeveCard(data, nfcCode) {
+      return data.keys().hasAll([
+          'nfcCode', 'ownerId', 'name', 'role', 'company', 'location',
+          'garment', 'cuff', 'isActive', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'nfcCode', 'ownerId', 'name', 'role', 'company', 'location',
+          'oneLinerPitch', 'bio', 'seeking', 'offering', 'email', 'phone',
+          'calendarUrl', 'garment', 'cuff', 'isActive', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.nfcCode)
+        && data.nfcCode == nfcCode
+        && data.nfcCode.size() >= 3 && data.nfcCode.size() <= 16
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isBoundedString(data.name, 1, 120)
+        && isBoundedString(data.role, 0, 120)
+        && isBoundedString(data.company, 1, 120)
+        && isBoundedString(data.location, 0, 120)
+        && isBoundedString(data.garment, 1, 120)
+        && (data.cuff in ['left-cuff', 'right-cuff', 'lapel'])
+        && data.isActive is bool
+        && (!('seeking' in data) || isStringList(data.seeking, 0, 10, 200))
+        && (!('offering' in data) || isStringList(data.offering, 0, 10, 200))
+        && isOptionalString(data, 'oneLinerPitch', 280)
+        && isOptionalString(data, 'bio', 600)
+        && isOptionalString(data, 'email', 160)
+        && isOptionalString(data, 'phone', 40)
+        && isOptionalString(data, 'calendarUrl', 240)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Collection 1: Private User Workspace
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserWorkspace(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserWorkspace(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['sortOrder', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['decks', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['myProfile', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['sortOrder', 'decks', 'myProfile', 'updatedAt'])
+        );
+
+      allow delete: if isVerifiedUser() && isValidId(userId) && isOwner(userId);
+
+      // Collection 2: Private Wallet Cards (Master Gate to parent /users/{userId})
+      match /cards/{cardId} {
+        allow get: if isValidId(userId)
+          && isValidId(cardId)
+          && isOwner(userId)
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && get(/databases/$(database)/documents/users/$(userId)).data.ownerId == request.auth.uid;
+
+        // Evaluate resource.data directly on list queries
+        allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+
+        allow create: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(cardId)
+          && isOwner(userId)
+          && isValidWalletCard(incoming(), userId, cardId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && get(/databases/$(database)/documents/users/$(userId)).data.ownerId == request.auth.uid;
+
+        allow update: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(cardId)
+          && isOwner(userId)
+          && isValidWalletCard(incoming(), userId, cardId)
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && get(/databases/$(database)/documents/users/$(userId)).data.ownerId == request.auth.uid
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['privateNotes', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['isPinned', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['deck', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'name', 'role', 'company', 'stage', 'tagline', 'bio',
+              'oneLinerPitch', 'seeking', 'offering', 'tags', 'email', 'phone',
+              'twitter', 'github', 'calendarUrl', 'location', 'metAt', 'receivedAt',
+              'privateNotes', 'isVerifiedSleeve', 'avatarInitials', 'avatarSeed',
+              'division', 'expertise', 'deck', 'cardStock', 'isPinned', 'updatedAt'
+            ])
+          );
+
+        allow delete: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(cardId)
+          && isOwner(userId)
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && get(/databases/$(database)/documents/users/$(userId)).data.ownerId == request.auth.uid;
+      }
+    }
+
+    // Collection 3: Public /c/<code> Sleeve Directory (get-only for public NFC resolution)
+    match /publicCards/{nfcCode} {
+      allow get: if isValidId(nfcCode)
+        && nfcCode.size() >= 3 && nfcCode.size() <= 16
+        && (resource == null || resource.data.isActive == true || (isSignedIn() && resource.data.ownerId == request.auth.uid));
+
+      // Prevent scraping all wearer directories; owners may query their own published garments
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+
+      allow create: if isVerifiedUser()
+        && isValidId(nfcCode)
+        && nfcCode.size() >= 3 && nfcCode.size() <= 16
+        && isValidPublicSleeveCard(incoming(), nfcCode)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(nfcCode)
+        && nfcCode.size() >= 3 && nfcCode.size() <= 16
+        && isOwner(existing().ownerId)
+        && isValidPublicSleeveCard(incoming(), nfcCode)
+        && incoming().nfcCode == existing().nfcCode
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['isActive', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'role', 'company', 'location', 'oneLinerPitch', 'bio',
+            'seeking', 'offering', 'email', 'phone', 'calendarUrl',
+            'garment', 'cuff', 'isActive', 'updatedAt'
+          ])
+        );
+
+      allow delete: if isVerifiedUser()
+        && isValidId(nfcCode)
+        && isOwner(existing().ownerId);
+    }
+  }
+}
