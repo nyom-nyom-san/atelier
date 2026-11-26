@@ -298,7 +298,7 @@ export const CardStage: React.FC<CardStageProps> = ({
       initial={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: 14, scale: 0.985 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
       transition={{ duration: shouldReduceMotion ? 0.1 : 0.26, ease: [0.22, 1, 0.36, 1] }}
-      className="w-full min-h-[100dvh] text-[#f8fafc] flex flex-col relative select-none pt-[env(safe-area-inset-top,0px)] sm:pt-0 [--stage-chrome:calc(env(safe-area-inset-top,0px)+env(safe-area-inset-bottom,0px)+104px)] sm:[--stage-chrome:82px]"
+      className="w-full min-h-[100dvh] text-[#f8fafc] flex flex-col relative select-none pt-[env(safe-area-inset-top,0px)] sm:pt-0 [--stage-chrome:calc(env(safe-area-inset-top,0px)+env(safe-area-inset-bottom,0px)+ 60px)] sm:[--stage-chrome:82px]"
       style={{
         background: 'linear-gradient(180deg, #0b0c13 0%, #030305 100%)',
         paddingBottom: 'calc(11rem + env(safe-area-inset-bottom, 0px))',
