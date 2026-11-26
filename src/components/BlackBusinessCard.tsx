@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { motion, useMotionValue, useSpring, useTransform, useReducedMotion } from 'motion/react';
 import { Pin, Ellipsis } from 'lucide-react';
 import { FounderProfile } from '../types';
+import { hapticTapSelection } from '../utils/audio';
 
 export const CARD_STACK_STEP = 86;
 export const CARD_HEIGHT = 232;
@@ -10,30 +11,41 @@ interface BlackBusinessCardProps {
   founder: FounderProfile;
   isFrontCard?: boolean;
   isJustReceived?: boolean;
+  /** Highlighted (blue glow) while its long-press action menu is open. */
+  isContextSelected?: boolean;
+  /** Fades the stacked card while its standalone copy is shown in the long-press overlay. */
+  isBackgroundDimmed?: boolean;
+  /** Rendered on its own in the long-press overlay: not stacked, not interactive. */
+  standalone?: boolean;
   onSelect: () => void;
   /** Fired when the card is held down (or right-clicked / context-menu key). */
   onLongPress?: () => void;
   index: number;
 }
 
-const LONG_PRESS_MS = 500;
+const LONG_PRESS_MS = 440;
 const LONG_PRESS_MOVE_TOLERANCE_PX = 10;
 
 export const BlackBusinessCard: React.FC<BlackBusinessCardProps> = ({
   founder,
   isFrontCard = false,
   isJustReceived = false,
+  isContextSelected = false,
+  isBackgroundDimmed = false,
+  standalone = false,
   onSelect,
   onLongPress,
   index,
 }) => {
   const shouldReduceMotion = useReducedMotion();
   const [isHovered, setIsHovered] = useState(false);
+  const [isPressing, setIsPressing] = useState(false);
 
   // Long-press detection (pointer events work for touch, pen and mouse)
   const pressTimerRef = useRef<number | null>(null);
   const pressStartRef = useRef<{ x: number; y: number } | null>(null);
   const longPressFiredRef = useRef(false);
+  const suppressClickUntilRef = useRef(0);
 
   const clearPressTimer = () => {
     if (pressTimerRef.current !== null) {
@@ -41,31 +53,35 @@ export const BlackBusinessCard: React.FC<BlackBusinessCardProps> = ({
       pressTimerRef.current = null;
     }
     pressStartRef.current = null;
+    setIsPressing(false);
   };
 
-  useEffect(() => clearPressTimer, []);
+  useEffect(() => {
+    return () => {
+      if (pressTimerRef.current !== null) {
+        window.clearTimeout(pressTimerRef.current);
+      }
+    };
+  }, []);
 
   const fireLongPress = () => {
-    if (!onLongPress) return;
+    if (!onLongPress || standalone) return;
     clearPressTimer();
     longPressFiredRef.current = true;
-    // Small haptic tick where supported (Android); ignored elsewhere
-    if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
-      try {
-        navigator.vibrate(15);
-      } catch {
-        /* ignore */
-      }
-    }
+    // Swallow the click that follows the finger lifting so the card doesn't also open
+    suppressClickUntilRef.current = Date.now() + 450;
+    handleCardMouseLeave();
+    hapticTapSelection();
     onLongPress();
   };
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!onLongPress) return;
+    if (!onLongPress || standalone) return;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     longPressFiredRef.current = false;
     clearPressTimer();
     pressStartRef.current = { x: e.clientX, y: e.clientY };
+    setIsPressing(true);
     pressTimerRef.current = window.setTimeout(fireLongPress, LONG_PRESS_MS);
   };
 
@@ -96,7 +112,7 @@ export const BlackBusinessCard: React.FC<BlackBusinessCardProps> = ({
   );
 
   const handleCardMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (shouldReduceMotion) return;
+    if (shouldReduceMotion || standalone) return;
     if (
       typeof window !== 'undefined' &&
       !window.matchMedia('(hover: hover) and (pointer: fine)').matches
@@ -124,44 +140,56 @@ export const BlackBusinessCard: React.FC<BlackBusinessCardProps> = ({
 
   const origin = founder.location;
   const stackY = index * CARD_STACK_STEP;
+  const hasBlueGlow = isContextSelected || isJustReceived;
 
   return (
     <motion.div
       initial={
         shouldReduceMotion
           ? { opacity: 0 }
+          : standalone
+          ? { opacity: 0, scale: 0.96, y: 10 }
           : isJustReceived
           ? { opacity: 0, y: -32, scale: 0.96 }
           : { opacity: 0, y: 20, scale: 0.98 }
       }
       animate={{
-        opacity: 1,
+        opacity: isBackgroundDimmed ? 0.16 : 1,
         y: 0,
-        scale: 1,
-        zIndex: index + 10,
+        scale: isPressing && !shouldReduceMotion ? 0.985 : 1,
+        zIndex: standalone ? 10 : index + 10,
       }}
       exit={{ opacity: 0, scale: 0.94, y: -16, transition: { duration: 0.18 } }}
-      whileHover={shouldReduceMotion ? undefined : { y: -10, scale: 1.008 }}
+      whileHover={shouldReduceMotion || standalone ? undefined : { y: -10, scale: 1.008 }}
       transition={
         shouldReduceMotion
           ? { duration: 0.12 }
           : {
               opacity: { duration: 0.22, ease: [0.22, 1, 0.36, 1] },
               y: { type: 'spring', stiffness: 280, damping: 28 },
-              scale: { duration: 0.22 },
+              scale: { duration: 0.18 },
             }
       }
-      style={{
-        position: 'absolute',
-        top: stackY,
-        left: 0,
-        right: 0,
-        rotateX: shouldReduceMotion ? 0 : rotateX,
-        rotateY: shouldReduceMotion ? 0 : rotateY,
-        transformPerspective: 1100,
-        WebkitTouchCallout: 'none',
-      }}
-      className="w-full origin-top cursor-pointer"
+      style={
+        standalone
+          ? {
+              position: 'relative',
+              touchAction: 'manipulation',
+              WebkitTouchCallout: 'none',
+            }
+          : {
+              position: 'absolute',
+              top: stackY,
+              left: 0,
+              right: 0,
+              rotateX: shouldReduceMotion ? 0 : rotateX,
+              rotateY: shouldReduceMotion ? 0 : rotateY,
+              transformPerspective: 1100,
+              touchAction: 'pan-y',
+              WebkitTouchCallout: 'none',
+            }
+      }
+      className={`w-full origin-top ${standalone ? 'cursor-default' : 'cursor-pointer'}`}
       onMouseMove={handleCardMouseMove}
       onMouseLeave={handleCardMouseLeave}
       onPointerDown={handlePointerDown}
@@ -170,73 +198,90 @@ export const BlackBusinessCard: React.FC<BlackBusinessCardProps> = ({
       onPointerCancel={clearPressTimer}
       onPointerLeave={clearPressTimer}
       onContextMenu={(e) => {
-        if (!onLongPress) return;
+        if (!onLongPress || standalone) return;
         // Stop the browser's own menu (touch long-press / right-click) and use ours
         e.preventDefault();
         if (!longPressFiredRef.current) fireLongPress();
       }}
-      onClick={() => {
+      onClick={(e) => {
+        if (standalone) {
+          e.stopPropagation();
+          return;
+        }
         // A long press must not also open the card when the finger lifts
-        if (longPressFiredRef.current) {
+        if (longPressFiredRef.current || Date.now() < suppressClickUntilRef.current) {
+          e.preventDefault();
+          e.stopPropagation();
           longPressFiredRef.current = false;
           return;
         }
         handleCardMouseLeave();
         onSelect();
       }}
-      role="button"
-      tabIndex={0}
-      aria-label={`Open ${founder.name}, ${founder.role} at ${founder.company}`}
-      onKeyDown={(e) => {
-        if (onLongPress && (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10'))) {
-          e.preventDefault();
-          fireLongPress();
-          return;
-        }
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          handleCardMouseLeave();
-          onSelect();
-        }
-      }}
+      role={standalone ? undefined : 'button'}
+      tabIndex={standalone ? undefined : 0}
+      aria-label={
+        standalone ? undefined : `Open ${founder.name}, ${founder.role} at ${founder.company}`
+      }
+      onKeyDown={
+        standalone
+          ? undefined
+          : (e) => {
+              if (onLongPress && (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10'))) {
+                e.preventDefault();
+                fireLongPress();
+                return;
+              }
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                handleCardMouseLeave();
+                onSelect();
+              }
+            }
+      }
     >
       <motion.div
         animate={
-          isJustReceived && !shouldReduceMotion
+          hasBlueGlow && !shouldReduceMotion
             ? {
                 boxShadow: [
-                  '0 0 22px rgba(56,189,248,0.45), 0 16px 40px rgba(0,0,0,0.96)',
-                  '0 0 44px rgba(56,189,248,0.8), 0 16px 44px rgba(0,0,0,0.96)',
-                  '0 0 24px rgba(56,189,248,0.5), 0 16px 40px rgba(0,0,0,0.96)',
+                  '0 0 24px rgba(56,189,248,0.52), 0 0 54px rgba(56,189,248,0.2), 0 18px 42px rgba(0,0,0,0.96)',
+                  '0 0 42px rgba(56,189,248,0.82), 0 0 74px rgba(56,189,248,0.34), 0 20px 48px rgba(0,0,0,0.96)',
+                  '0 0 26px rgba(56,189,248,0.56), 0 0 54px rgba(56,189,248,0.22), 0 18px 42px rgba(0,0,0,0.96)',
                 ],
               }
             : undefined
         }
         transition={
-          isJustReceived && !shouldReduceMotion
-            ? { duration: 1.5, repeat: Infinity, ease: 'easeInOut' }
+          hasBlueGlow && !shouldReduceMotion
+            ? { duration: 1.6, repeat: Infinity, ease: 'easeInOut' }
             : undefined
         }
-        className={`w-full rounded-[20px] px-5 py-4 sm:px-7 sm:py-5 obsidian-card-stock font-card-sans text-[#f8fafc] border select-none relative overflow-hidden flex flex-col justify-between transition-all duration-500 ${
-          isJustReceived
+        className={`w-full rounded-[20px] px-5 py-4 sm:px-7 sm:py-5 obsidian-card-stock font-card-sans text-[#f8fafc] border select-none relative overflow-hidden flex flex-col justify-between transition-all duration-300 ${
+          isContextSelected
+            ? 'border-[#38bdf8] ring-1 ring-[#38bdf8]/60 shadow-[0_0_34px_rgba(56,189,248,0.68),0_20px_48px_rgba(0,0,0,0.96),inset_0_1px_0_rgba(186,230,253,0.75)]'
+            : isJustReceived
             ? 'border-[#38bdf8] shadow-[0_0_34px_rgba(56,189,248,0.65),0_14px_38px_rgba(0,0,0,0.95),inset_0_1px_0_rgba(56,189,248,0.7)]'
+            : isPressing
+            ? 'border-[#38bdf8]/65 shadow-[0_0_20px_rgba(56,189,248,0.28),0_16px_40px_rgba(0,0,0,0.96)]'
             : isFrontCard
             ? 'border-[rgba(248,250,252,0.22)] shadow-[0_16px_40px_rgba(0,0,0,0.96),inset_0_1px_0_rgba(248,250,252,0.28)]'
             : 'border-[rgba(248,250,252,0.16)] shadow-[0_12px_35px_rgba(0,0,0,0.95),inset_0_1px_0_rgba(248,250,252,0.2)]'
         }`}
         style={{ minHeight: `${CARD_HEIGHT}px` }}
       >
-        {/* Subtle inner cyan aura & light sweep when newly scanned into the deck */}
-        {isJustReceived && (
+        {/* Subtle inner cyan aura & light sweep when newly scanned or selected via long press */}
+        {hasBlueGlow && (
           <>
             <div
               className="absolute inset-0 pointer-events-none"
               style={{
-                background:
-                  'radial-gradient(ellipse at 50% 0%, rgba(56, 189, 248, 0.22) 0%, rgba(56, 189, 248, 0.05) 45%, transparent 75%)',
+                background: isContextSelected
+                  ? 'radial-gradient(ellipse at 50% 0%, rgba(56, 189, 248, 0.24) 0%, rgba(56, 189, 248, 0.06) 50%, transparent 80%)'
+                  : 'radial-gradient(ellipse at 50% 0%, rgba(56, 189, 248, 0.22) 0%, rgba(56, 189, 248, 0.05) 45%, transparent 75%)',
               }}
             />
-            {!shouldReduceMotion && (
+            {isJustReceived && !shouldReduceMotion && (
               <motion.div
                 initial={{ x: '-120%', opacity: 0.9 }}
                 animate={{ x: '220%', opacity: 0 }}

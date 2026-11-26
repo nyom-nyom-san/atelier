@@ -148,6 +148,7 @@ export default function App() {
   const [user, setUser] = useState<User | null>(null);
   const [isSyncing, setIsSyncing] = useState(false);
   const [focusedCardId, setFocusedCardId] = useState<string | null>(null);
+  const [cardContextMenuOpen, setCardContextMenuOpen] = useState(false);
   const [justReceivedId, setJustReceivedId] = useState<string | null>(null);
   const [showTapModal, setShowTapModal] = useState(false);
   const [showAddModal, setShowAddModal] = useState(false);
@@ -479,6 +480,7 @@ export default function App() {
             focusedCardId={focusedCardId}
             onSelectCard={(id) => setFocusedCardId(id)}
             onOpenTap={() => setShowTapModal(true)}
+            onContextMenuOpenChange={setCardContextMenuOpen}
             justReceivedId={justReceivedId}
           />
         </motion.main>
@@ -534,7 +536,11 @@ export default function App() {
         )}
 
         {/* Bottom Floating Radial Navigation (Deck, Tap, Add, Me) */}
-        {introPhase !== 'splash' && !showTapModal && !showAddModal && !showMyCardModal && (
+        {introPhase !== 'splash' &&
+          !showTapModal &&
+          !showAddModal &&
+          !showMyCardModal &&
+          !cardContextMenuOpen && (
           <RadialHomeMenu
             enableDockLayout={introPhase === 'docking'}
             onGoDeck={handleGoDeck}

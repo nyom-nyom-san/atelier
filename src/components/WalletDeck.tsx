@@ -1,11 +1,23 @@
 import React, { useMemo, useState, useRef, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence, useAnimationControls, useReducedMotion } from 'motion/react';
-import { Search, X, Layers, SlidersHorizontal, ArrowUpDown, RotateCcw, Plus, Check } from 'lucide-react';
+import {
+  Search,
+  X,
+  Layers,
+  SlidersHorizontal,
+  ArrowUpDown,
+  RotateCcw,
+  Plus,
+  Check,
+  Pin,
+  PinOff,
+  Trash2,
+  ChevronDown,
+} from 'lucide-react';
 import { DeckSortOrder, FounderProfile } from '../types';
 import { DEFAULT_DECKS } from '../data/mockFounders';
 import { BlackBusinessCard, CARD_HEIGHT, CARD_STACK_STEP } from './BlackBusinessCard';
 import { CardStage } from './CardStage';
-import { CardActionSheet } from './CardActionSheet';
 import { useDragScroll } from '../hooks/useDragScroll';
 import { AnimatedCount } from './AnimatedCount';
 
@@ -15,6 +27,7 @@ const DECK_STRIP_END_PADDING_PX = 16;
 import { CuffHandshakeGraphic } from './CuffHandshakeGraphic';
 import { TappdLogo } from './TappdLogo';
 import { PWAInstallButton } from './PWAInstallButton';
+import { hapticTapSelection } from '../utils/audio';
 
 interface WalletDeckProps {
   founders: FounderProfile[];
@@ -32,6 +45,8 @@ interface WalletDeckProps {
   focusedCardId: string | null;
   onSelectCard: (id: string | null) => void;
   onOpenTap: () => void;
+  /** Lets the parent hide floating chrome (e.g. the radial menu) while the long-press menu is open. */
+  onContextMenuOpenChange?: (open: boolean) => void;
   justReceivedId?: string | null;
 }
 
@@ -51,6 +66,7 @@ export const WalletDeck: React.FC<WalletDeckProps> = ({
   focusedCardId,
   onSelectCard,
   onOpenTap,
+  onContextMenuOpenChange,
   justReceivedId = null,
 }) => {
   const shouldReduceMotion = useReducedMotion();
@@ -73,11 +89,78 @@ export const WalletDeck: React.FC<WalletDeckProps> = ({
     scrollActiveIntoView(!instant);
   }, [activeDeck, decks.length, shouldReduceMotion, scrollActiveIntoView]);
 
-  // Card currently showing the long-press action sheet (Pin / Categorise / Delete)
-  const [actionCardId, setActionCardId] = useState<string | null>(null);
-  const actionFounder = actionCardId
-    ? founders.find((f) => f.id === actionCardId) ?? null
-    : null;
+  // Long-press card focus & contextual actions (Pin / Categorise / Delete)
+  const [contextCardId, setContextCardId] = useState<string | null>(null);
+  const [categorizingOpen, setCategorizingOpen] = useState(false);
+  const [creatingInlineDeck, setCreatingInlineDeck] = useState(false);
+  const [inlineDeckName, setInlineDeckName] = useState('');
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const contextOpenedAtRef = useRef<number>(0);
+  const contextDialogRef = useRef<HTMLDivElement>(null);
+
+  const contextFounder = useMemo(
+    () => (contextCardId ? founders.find((f) => f.id === contextCardId) ?? null : null),
+    [contextCardId, founders]
+  );
+
+  const openContextMenu = useCallback((id: string) => {
+    contextOpenedAtRef.current = Date.now();
+    setContextCardId(id);
+    setCategorizingOpen(false);
+    setCreatingInlineDeck(false);
+    setInlineDeckName('');
+    setConfirmingDelete(false);
+  }, []);
+
+  const closeContextMenu = useCallback(() => {
+    setContextCardId(null);
+    setCategorizingOpen(false);
+    setCreatingInlineDeck(false);
+    setInlineDeckName('');
+    setConfirmingDelete(false);
+  }, []);
+
+  // Move focus into the menu when it opens and give it back to the trigger when it closes.
+  // Escape closes it; Tab stays inside it. Registered in the capture phase so a child's own
+  // key handler can't swallow the key first.
+  const isContextOpen = contextCardId !== null;
+  useEffect(() => {
+    if (!isContextOpen) return;
+    const previouslyFocused = document.activeElement as HTMLElement | null;
+    contextDialogRef.current?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        closeContextMenu();
+        return;
+      }
+      const dialog = contextDialogRef.current;
+      if (e.key !== 'Tab' || !dialog) return;
+      const focusable = dialog.querySelectorAll<HTMLElement>(
+        'button:not([disabled]), input:not([disabled])'
+      );
+      if (focusable.length === 0) return;
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      const active = document.activeElement;
+      if (!dialog.contains(active) || active === dialog) {
+        e.preventDefault();
+        (e.shiftKey ? last : first).focus();
+      } else if (e.shiftKey && active === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && active === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => {
+      window.removeEventListener('keydown', onKey, true);
+      previouslyFocused?.focus?.();
+    };
+  }, [isContextOpen, closeContextMenu]);
 
   const [filterOpen, setFilterOpen] = useState(false);
   const [addingDeck, setAddingDeck] = useState(false);
@@ -91,6 +174,15 @@ export const WalletDeck: React.FC<WalletDeckProps> = ({
     () => (focusedCardId ? founders.find((f) => f.id === focusedCardId) ?? null : null),
     [focusedCardId, founders]
   );
+
+  useEffect(() => {
+    onContextMenuOpenChange?.(Boolean(contextFounder) && !focusedFounder);
+  }, [contextFounder, focusedFounder, onContextMenuOpenChange]);
+
+  // Opening a card full-screen replaces the long-press menu
+  useEffect(() => {
+    if (focusedFounder && contextCardId) closeContextMenu();
+  }, [focusedFounder, contextCardId, closeContextMenu]);
 
   // Scope cards by active category deck first
   const deckFounders = useMemo(() => {
@@ -772,8 +864,9 @@ export const WalletDeck: React.FC<WalletDeckProps> = ({
                         founder={founder}
                         isFrontCard={isFrontCard}
                         isJustReceived={justReceivedId === founder.id}
+                        isBackgroundDimmed={contextFounder?.id === founder.id}
                         onSelect={() => onSelectCard(founder.id)}
-                        onLongPress={() => setActionCardId(founder.id)}
+                        onLongPress={() => openContextMenu(founder.id)}
                         index={index}
                       />
                     );
@@ -793,18 +886,268 @@ export const WalletDeck: React.FC<WalletDeckProps> = ({
             </div>
           )}
 
-          {/* Long-press action sheet: Pin / Categorise / Delete */}
+          {/* Long-Press Focus Overlay: Blurred Background + Blue-Glowing Card + Categorize / Pin / Delete */}
           <AnimatePresence>
-            {actionFounder && (
-              <CardActionSheet
-                key={actionFounder.id}
-                founder={actionFounder}
-                decks={decks}
-                onTogglePin={onTogglePin}
-                onChangeDeck={onChangeCardDeck}
-                onRemove={onRemoveFounder}
-                onClose={() => setActionCardId(null)}
-              />
+            {contextFounder && (
+              <motion.div
+                key="card-long-press-overlay"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: shouldReduceMotion ? 0.1 : 0.18 }}
+                onClick={() => {
+                  if (Date.now() - contextOpenedAtRef.current > 220) {
+                    closeContextMenu();
+                  }
+                }}
+                ref={contextDialogRef}
+                tabIndex={-1}
+                role="dialog"
+                aria-modal="true"
+                aria-label={`Actions for ${contextFounder.name}`}
+                className="fixed inset-0 z-[80] outline-none flex flex-col items-center justify-center px-5 sm:px-6 overflow-y-auto bg-[rgba(3,3,5,0.72)] backdrop-blur-md"
+                style={{
+                  paddingTop: 'calc(env(safe-area-inset-top, 0px) + 20px)',
+                  paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 24px)',
+                }}
+              >
+                <div
+                  className="w-full max-w-lg sm:max-w-xl my-auto flex flex-col items-stretch"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  {/* Elevated Selected Card with Blue Glow Line */}
+                  <BlackBusinessCard
+                    founder={contextFounder}
+                    isFrontCard={true}
+                    isContextSelected={true}
+                    standalone={true}
+                    onSelect={() => {}}
+                    index={0}
+                  />
+
+                  {/* Contextual Action Sheet (Pin, Categorize, Delete) */}
+                  <motion.div
+                    initial={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: 12, scale: 0.97 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: 8, scale: 0.97 }}
+                    transition={{ duration: shouldReduceMotion ? 0.1 : 0.2, ease: [0.22, 1, 0.36, 1] }}
+                    className="mt-3.5 w-full rounded-2xl bg-[#0b0d14]/95 border border-[rgba(248,250,252,0.16)] shadow-[0_24px_56px_rgba(0,0,0,0.92)] overflow-hidden divide-y divide-[rgba(248,250,252,0.08)]"
+                  >
+                    {/* 1. Pin / Unpin Card */}
+                    {onTogglePin && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          hapticTapSelection();
+                          onTogglePin(contextFounder.id);
+                          closeContextMenu();
+                        }}
+                        className="w-full min-h-[52px] px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-[#121624] active:bg-[#161c2e] transition-colors"
+                      >
+                        <span className="flex items-center gap-3 text-sm font-medium text-[#f8fafc]">
+                          {contextFounder.isPinned ? (
+                            <PinOff className="w-4 h-4 text-[#38bdf8] shrink-0" strokeWidth={1.6} />
+                          ) : (
+                            <Pin className="w-4 h-4 text-[#38bdf8] shrink-0" strokeWidth={1.6} />
+                          )}
+                          <span>{contextFounder.isPinned ? 'Unpin' : 'Pin to top'}</span>
+                        </span>
+                      </button>
+                    )}
+
+                    {/* 2. Categorize Card */}
+                    <div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          hapticTapSelection();
+                          setConfirmingDelete(false);
+                          setCategorizingOpen((prev) => !prev);
+                        }}
+                        aria-expanded={categorizingOpen}
+                        className="w-full min-h-[52px] px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-[#121624] active:bg-[#161c2e] transition-colors"
+                      >
+                        <span className="flex items-center gap-3 text-sm font-medium text-[#f8fafc]">
+                          <Layers className="w-4 h-4 text-[#38bdf8] shrink-0" strokeWidth={1.6} />
+                          <span>Categorise</span>
+                        </span>
+                        <span className="flex items-center gap-2 text-xs text-[#9aa0b0]">
+                          <span className="truncate max-w-[140px]">
+                            {contextFounder.deck || 'Founders'}
+                          </span>
+                          <ChevronDown
+                            className={`w-4 h-4 transition-transform duration-200 ${
+                              categorizingOpen ? 'rotate-180 text-[#38bdf8]' : ''
+                            }`}
+                            strokeWidth={1.6}
+                          />
+                        </span>
+                      </button>
+
+                      <AnimatePresence initial={false}>
+                        {categorizingOpen && (
+                          <motion.div
+                            initial={
+                              shouldReduceMotion ? { opacity: 0 } : { opacity: 0, height: 0 }
+                            }
+                            animate={
+                              shouldReduceMotion ? { opacity: 1 } : { opacity: 1, height: 'auto' }
+                            }
+                            exit={
+                              shouldReduceMotion ? { opacity: 0 } : { opacity: 0, height: 0 }
+                            }
+                            transition={{ duration: 0.16 }}
+                            className="overflow-hidden bg-[#07090f] border-t border-[rgba(248,250,252,0.06)]"
+                          >
+                            <div className="p-3 space-y-2">
+                              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                                {decks.map((deckName) => {
+                                  const isCurrent =
+                                    (contextFounder.deck || 'Founders') === deckName;
+                                  return (
+                                    <button
+                                      key={deckName}
+                                      type="button"
+                                      onClick={() => {
+                                        hapticTapSelection();
+                                        if (!isCurrent) onChangeCardDeck(contextFounder.id, deckName);
+                                        closeContextMenu();
+                                      }}
+                                      className={`min-h-[42px] px-3 rounded-xl border text-xs font-medium flex items-center justify-between gap-2 transition-all ${
+                                        isCurrent
+                                          ? 'bg-[#11192a] border-[#38bdf8] text-[#f8fafc] shadow-[0_0_14px_rgba(56,189,248,0.28)]'
+                                          : 'bg-[#0e111a] border-[rgba(248,250,252,0.12)] text-[#b6bccb] hover:text-[#f8fafc] hover:border-[#38bdf8]/60'
+                                      }`}
+                                    >
+                                      <span className="truncate">{deckName}</span>
+                                      {isCurrent && (
+                                        <Check
+                                          className="w-3.5 h-3.5 text-[#38bdf8] shrink-0"
+                                          strokeWidth={1.8}
+                                        />
+                                      )}
+                                    </button>
+                                  );
+                                })}
+
+                                {!creatingInlineDeck && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setCreatingInlineDeck(true)}
+                                    className="min-h-[42px] px-3 rounded-xl border border-dashed border-[rgba(248,250,252,0.2)] bg-transparent text-xs font-medium text-[#9aa0b0] hover:text-[#38bdf8] hover:border-[#38bdf8]/60 flex items-center justify-center gap-1.5 transition-colors"
+                                  >
+                                    <Plus className="w-3.5 h-3.5" strokeWidth={1.6} />
+                                    <span>New deck</span>
+                                  </button>
+                                )}
+                              </div>
+
+                              {creatingInlineDeck && (
+                                <form
+                                  onSubmit={(e) => {
+                                    e.preventDefault();
+                                    const trimmed = inlineDeckName.trim();
+                                    if (!trimmed) return;
+                                    const existing = decks.find(
+                                      (d) => d.toLowerCase() === trimmed.toLowerCase()
+                                    );
+                                    const targetDeck = existing || trimmed;
+                                    onCreateDeck(targetDeck);
+                                    onChangeCardDeck(contextFounder.id, targetDeck);
+                                    closeContextMenu();
+                                  }}
+                                  className="flex items-center gap-2 pt-1"
+                                >
+                                  <input
+                                    type="text"
+                                    value={inlineDeckName}
+                                    onChange={(e) => setInlineDeckName(e.target.value)}
+                                    placeholder="Category name..."
+                                    maxLength={24}
+                                    autoFocus
+                                    aria-label="New category deck name"
+                                    className="flex-1 min-w-0 min-h-[40px] bg-[#0d1018] text-xs text-[#f8fafc] placeholder-[#8b91a1] px-3 rounded-xl border border-[rgba(248,250,252,0.18)] focus:border-[#38bdf8] focus:outline-none"
+                                  />
+                                  <button
+                                    type="submit"
+                                    disabled={!inlineDeckName.trim()}
+                                    className="min-h-[40px] px-3.5 rounded-xl bg-[#f8fafc] disabled:opacity-40 text-[#030305] text-xs font-medium shrink-0"
+                                  >
+                                    Save
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setCreatingInlineDeck(false);
+                                      setInlineDeckName('');
+                                    }}
+                                    aria-label="Cancel new category"
+                                    className="min-w-[40px] min-h-[40px] rounded-xl bg-[#0d1018] border border-[rgba(248,250,252,0.14)] text-[#9aa0b0] hover:text-[#f8fafc] flex items-center justify-center shrink-0"
+                                  >
+                                    <X className="w-3.5 h-3.5" strokeWidth={1.6} />
+                                  </button>
+                                </form>
+                              )}
+                            </div>
+                          </motion.div>
+                        )}
+                      </AnimatePresence>
+                    </div>
+
+                    {/* 3. Delete Card (with quick inline confirmation) */}
+                    <div>
+                      {!confirmingDelete ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            hapticTapSelection();
+                            setCategorizingOpen(false);
+                            setConfirmingDelete(true);
+                          }}
+                          className="w-full min-h-[52px] px-4 py-3 flex items-center justify-between gap-3 text-left text-red-300 hover:bg-red-950/35 active:bg-red-950/50 transition-colors"
+                        >
+                          <span className="flex items-center gap-3 text-sm font-medium">
+                            <Trash2 className="w-4 h-4 shrink-0" strokeWidth={1.6} />
+                            <span>Delete card</span>
+                          </span>
+                        </button>
+                      ) : (
+                        <div className="px-4 py-3 bg-red-950/25 space-y-2.5">
+                          <div className="space-y-0.5">
+                            <p className="text-xs text-red-200 break-words">
+                              Remove {contextFounder.name} from your deck?
+                            </p>
+                            <p className="text-[11px] text-red-200/70 leading-snug">
+                              This card and any private notes saved on this device will be
+                              permanently removed.
+                            </p>
+                          </div>
+                          <div className="flex items-center justify-end gap-2">
+                            <button
+                              type="button"
+                              onClick={() => setConfirmingDelete(false)}
+                              className="min-h-[38px] px-3.5 rounded-xl bg-[#131622] border border-[rgba(248,250,252,0.16)] text-xs font-medium text-[#e2e8f0] hover:text-white transition-colors"
+                            >
+                              Cancel
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                hapticTapSelection();
+                                onRemoveFounder(contextFounder.id);
+                                closeContextMenu();
+                              }}
+                              className="min-h-[38px] px-3.5 rounded-xl bg-red-950/80 border border-red-400/60 text-xs font-medium text-red-100 hover:border-red-300 transition-colors"
+                            >
+                              Delete
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </motion.div>
+                </div>
+              </motion.div>
             )}
           </AnimatePresence>
         </motion.div>

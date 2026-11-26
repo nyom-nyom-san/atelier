@@ -1,5 +1,13 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { motion, AnimatePresence, useMotionValue, useSpring, useTransform, useReducedMotion } from 'motion/react';
+import {
+  motion,
+  AnimatePresence,
+  useMotionValue,
+  useScroll,
+  useSpring,
+  useTransform,
+  useReducedMotion,
+} from 'motion/react';
 import {
   ChevronLeft,
   ChevronRight,
@@ -18,8 +26,16 @@ import {
 import { FounderProfile } from '../types';
 import { buildWhatsAppChatUrl } from '../utils/contactLinks';
 import { loadSavedNote, saveNote } from '../utils/nfcPayload';
-import { CuffHandshakeGraphic } from './CuffHandshakeGraphic';
 import { TappdLogo } from './TappdLogo';
+import { MetContextLine } from './MetContextLine';
+
+// Scroll-collapse of the quick-look area (px of page scroll over which each part collapses)
+const STAGE_GAP_PX = 20; // matches `gap-5` between the quick-look items
+const QUICK_STRIP_HEIGHT_PX = 48;
+const QUICK_STRIP_COLLAPSE_PX = 72;
+const SCROLL_HINT_HEIGHT_PX = 44;
+const SCROLL_HINT_COLLAPSE_PX = 52;
+const QUICK_VIEW_COLLAPSE_PX = 160;
 
 interface CardStageProps {
   founder: FounderProfile;
@@ -51,13 +67,111 @@ export const CardStage: React.FC<CardStageProps> = ({
   const sliderTrackRef = useRef<HTMLDivElement>(null);
   const [notesText, setNotesText] = useState(() => loadSavedNote(founder.id, founder.privateNotes));
   const [noteStatus, setNoteStatus] = useState<'idle' | 'saving' | 'saved'>('idle');
+  const [isDetailsRevealed, setIsDetailsRevealed] = useState(false);
+  const [hasScrolledPastQuickStrip, setHasScrolledPastQuickStrip] = useState(false);
+  const detailsSectionRef = useRef<HTMLDivElement>(null);
+  const quickViewRef = useRef<HTMLDivElement>(null);
   const flipTimerRef = useRef<number | null>(null);
   const noteDebounceRef = useRef<number | null>(null);
 
-  // Ensure the stage always opens cleanly at the top of the viewport
+  // Smooth scroll-linked transitions for natural fade-out & reveal
+  const { scrollY } = useScroll();
+  const smoothScrollY = useSpring(scrollY, { stiffness: 170, damping: 28, mass: 0.55 });
+  const quickStripOpacity = useTransform(smoothScrollY, [0, 72], [1, 0]);
+  const quickStripY = useTransform(smoothScrollY, [0, 72], [0, -14]);
+  const quickStripScale = useTransform(smoothScrollY, [0, 72], [1, 0.97]);
+  const scrollHintOpacity = useTransform(smoothScrollY, [0, 52], [1, 0]);
+  const scrollHintY = useTransform(smoothScrollY, [0, 52], [0, -10]);
+  const detailsOpacity = useTransform(smoothScrollY, [18, 136], [0, 1]);
+  const detailsY = useTransform(smoothScrollY, [18, 136], [26, 0]);
+
+  // Collapse (not just fade) the quick-action strip, the scroll hint and the spare viewport
+  // height as the page scrolls, so the profile details rise up into the freed space.
+  // At rest (scrollY = 0) every value is 'auto' / 'visible' so nothing is clipped.
+  const quickStripHeight = useTransform(smoothScrollY, (v) =>
+    v <= 0 ? 'auto' : `${Math.max(0, QUICK_STRIP_HEIGHT_PX * (1 - v / QUICK_STRIP_COLLAPSE_PX))}px`
+  );
+  const quickStripMarginTop = useTransform(smoothScrollY, (v) =>
+    `${-STAGE_GAP_PX * Math.min(Math.max(v / QUICK_STRIP_COLLAPSE_PX, 0), 1)}px`
+  );
+  const quickStripOverflow = useTransform(smoothScrollY, (v) => (v <= 0 ? 'visible' : 'hidden'));
+  const scrollHintHeight = useTransform(smoothScrollY, (v) =>
+    v <= 0 ? 'auto' : `${Math.max(0, SCROLL_HINT_HEIGHT_PX * (1 - v / SCROLL_HINT_COLLAPSE_PX))}px`
+  );
+  const scrollHintMarginTop = useTransform(smoothScrollY, (v) =>
+    `${-STAGE_GAP_PX * Math.min(Math.max(v / SCROLL_HINT_COLLAPSE_PX, 0), 1)}px`
+  );
+  const scrollHintOverflow = useTransform(smoothScrollY, (v) => (v <= 0 ? 'visible' : 'hidden'));
+  const quickViewMinHeight = useTransform(
+    smoothScrollY,
+    (v) => `calc((100dvh - 82px) * ${1 - Math.min(Math.max(v / QUICK_VIEW_COLLAPSE_PX, 0), 1)})`
+  );
+
+  // The quick-look area collapses while scrolling; stop the browser's scroll anchoring from
+  // "correcting" the scroll position as that content above the fold changes height.
+  useEffect(() => {
+    const root = document.documentElement;
+    const previous = root.style.overflowAnchor;
+    root.style.overflowAnchor = 'none';
+    return () => {
+      root.style.overflowAnchor = previous;
+    };
+  }, []);
+
+  // Ensure the stage always opens cleanly at the top quick-look view
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'auto' });
+    setIsDetailsRevealed(false);
+    setHasScrolledPastQuickStrip(false);
   }, [founder.id]);
+
+  // Track scroll threshold for pointer-events, accessibility, and reduced-motion fallback
+  useEffect(() => {
+    const getScrollTop = () =>
+      Math.max(
+        window.scrollY || 0,
+        window.pageYOffset || 0,
+        document.documentElement?.scrollTop || 0,
+        document.body?.scrollTop || 0
+      );
+
+    const handleScroll = () => {
+      const y = getScrollTop();
+      setIsDetailsRevealed((prev) => {
+        if (!prev && y > 18) return true;
+        if (prev && y <= 4) return false;
+        return prev;
+      });
+      setHasScrolledPastQuickStrip(y > 68);
+    };
+
+    handleScroll();
+    window.addEventListener('scroll', handleScroll, { passive: true });
+    document.addEventListener('scroll', handleScroll, { passive: true });
+
+    return () => {
+      window.removeEventListener('scroll', handleScroll);
+      document.removeEventListener('scroll', handleScroll);
+    };
+  }, [founder.id]);
+
+  const handleScrollToMoreInfo = () => {
+    const details = detailsSectionRef.current;
+    const quickView = quickViewRef.current;
+    const cardBlock = quickView?.firstElementChild as HTMLElement | null;
+    if (!details || !quickView || !cardBlock) return;
+    const behavior = shouldReduceMotion ? 'auto' : 'smooth';
+
+    // The quick-look area shrinks as we scroll, so aim for where the details will sit once
+    // it has fully collapsed (card block + its vertical padding) rather than where they are now.
+    const scrollTop = window.scrollY || document.documentElement.scrollTop || 0;
+    const detailsDocTop = details.getBoundingClientRect().top + scrollTop;
+    const collapsedQuickViewHeight = cardBlock.offsetHeight + 32;
+    const collapsedDetailsTop =
+      detailsDocTop - Math.max(0, quickView.offsetHeight - collapsedQuickViewHeight);
+    const target = Math.max(QUICK_VIEW_COLLAPSE_PX, collapsedDetailsTop - 96);
+    window.scrollTo({ top: target, behavior });
+  };
 
   useEffect(() => {
     setPendingDeck(founder.deck || availableDecks[0] || 'Founders');
@@ -116,8 +230,8 @@ export const CardStage: React.FC<CardStageProps> = ({
   const isLongName = founder.name.length > 18;
 
   const origin = founder.location;
-  const shortNfcCode = founder.metAt.nfcUid || '8492';
-  const cuffLocation = founder.metAt.sleeveLocation === 'right-cuff' ? 'right-cuff' : 'left-cuff';
+  const shortNfcCode = founder.metAt?.nfcUid || '8492';
+  const cuffLocation = founder.metAt?.sleeveLocation === 'right-cuff' ? 'right-cuff' : 'left-cuff';
   const whatsappUrl = buildWhatsAppChatUrl(founder);
   const firstContactName = firstName || founder.name.trim();
   const descriptionText =
@@ -126,7 +240,7 @@ export const CardStage: React.FC<CardStageProps> = ({
     `${founder.role} at ${founder.company}, based in ${founder.location}.`;
 
   const formattedMetDate = (() => {
-    const raw = founder.metAt.date;
+    const raw = founder.metAt?.date || '';
     const parsed = new Date(raw);
     if (!Number.isNaN(parsed.getTime()) && raw.includes('-')) {
       return parsed.toLocaleDateString('en-GB', {
@@ -207,9 +321,21 @@ export const CardStage: React.FC<CardStageProps> = ({
       </header>
 
       {/* Scrollable Stage + Profile Body */}
-      <div className="flex-1 px-5 sm:px-6 pt-5 space-y-5 max-w-md sm:max-w-lg mx-auto w-full">
-        {/* 3D FLIPPABLE CARD STAGE */}
-        <div className="flex flex-col items-center">
+      <div className="flex-1 px-5 sm:px-6 pt-3 max-w-md sm:max-w-lg mx-auto w-full">
+        {/* ================= INITIAL QUICK-LOOK VIEWPORT ================= */}
+        <motion.div
+          ref={quickViewRef}
+          style={shouldReduceMotion ? undefined : { minHeight: quickViewMinHeight }}
+          className={`${
+            shouldReduceMotion
+              ? isDetailsRevealed
+                ? 'min-h-0'
+                : 'min-h-[calc(100dvh-82px)]'
+              : ''
+          } flex flex-col items-center justify-center py-4 gap-5`}
+        >
+          {/* 3D FLIPPABLE CARD STAGE */}
+          <div className="w-full flex flex-col items-center">
           <div
             className="w-full max-w-[356px] perspective-1200 cursor-pointer"
             onClick={handleFlip}
@@ -250,7 +376,7 @@ export const CardStage: React.FC<CardStageProps> = ({
               className="w-full"
             >
               {shouldReduceMotion ? (
-                <div className="relative w-full min-h-[340px] rounded-[24px] shadow-[0_26px_60px_rgba(0,0,0,0.95)]">
+                <div className="relative w-full min-h-[320px] sm:min-h-[360px] rounded-[24px] shadow-[0_26px_60px_rgba(0,0,0,0.95)]">
                   <AnimatePresence mode="wait">
                     {!isFlipped ? (
                       <motion.div
@@ -259,7 +385,7 @@ export const CardStage: React.FC<CardStageProps> = ({
                         animate={{ opacity: 1 }}
                         exit={{ opacity: 0 }}
                         transition={{ duration: 0.15 }}
-                        className="w-full min-h-[340px] rounded-[24px] p-6 sm:p-7 obsidian-card-stock font-card-sans border border-[rgba(248,250,252,0.2)] flex flex-col justify-between relative overflow-hidden"
+                        className="w-full min-h-[320px] sm:min-h-[360px] rounded-[24px] p-6 sm:p-7 obsidian-card-stock font-card-sans border border-[rgba(248,250,252,0.2)] flex flex-col justify-between relative overflow-hidden"
                       >
                         <div className="absolute top-0 left-0 right-0 hairline-silver-bright" />
                         <div className="flex justify-end">
@@ -291,7 +417,7 @@ export const CardStage: React.FC<CardStageProps> = ({
                         animate={{ opacity: 1 }}
                         exit={{ opacity: 0 }}
                         transition={{ duration: 0.15 }}
-                        className="w-full min-h-[340px] rounded-[24px] p-6 sm:p-7 obsidian-card-stock font-card-sans border border-[rgba(248,250,252,0.2)] flex flex-col justify-between relative overflow-hidden"
+                        className="w-full min-h-[320px] sm:min-h-[360px] rounded-[24px] p-6 sm:p-7 obsidian-card-stock font-card-sans border border-[rgba(248,250,252,0.2)] flex flex-col justify-between relative overflow-hidden"
                       >
                         <div className="absolute top-0 left-0 right-0 hairline-silver" />
                         <div className="flex items-center justify-between gap-2">
@@ -303,37 +429,24 @@ export const CardStage: React.FC<CardStageProps> = ({
                             {cuffLocation}
                           </span>
                         </div>
-                        <div className="space-y-3 my-auto py-3">
+                        <div className="space-y-3 my-auto py-3 text-left">
                           <div>
-                            <span className="text-[10px] uppercase tracking-[0.2em] text-[#9aa0b0] block mb-0.5">
-                              Garment
-                            </span>
-                            <p className="font-card-serif italic text-base text-[#f8fafc]">
-                              {founder.metAt.garmentType}
-                            </p>
+                            <div className="font-card-serif text-lg text-[#f8fafc] leading-snug">
+                              {founder.name}
+                            </div>
+                            <div className="text-[11px] uppercase tracking-[0.16em] text-[#9aa0b0] mt-0.5">
+                              {founder.role} · {founder.company}
+                            </div>
                           </div>
                           <div className="hairline-silver" />
-                          <p className="font-card-serif italic text-lg leading-snug text-[#f8fafc]">
-                            &ldquo;{founder.oneLinerPitch}&rdquo;
+                          <p className="font-card-serif italic text-lg leading-snug text-[#f8fafc] line-clamp-3">
+                            &ldquo;{founder.oneLinerPitch || descriptionText}&rdquo;
                           </p>
-                          <div className="grid grid-cols-2 gap-2.5 pt-1">
-                            <div className="p-2.5 rounded-xl bg-black/50 border border-[rgba(248,250,252,0.12)]">
-                              <span className="text-[10px] uppercase tracking-[0.16em] text-[#9aa0b0] block mb-0.5">
-                                Seeking
-                              </span>
-                              <p className="text-xs text-[#e2e8f0] leading-relaxed line-clamp-2">
-                                {founder.seeking[0]}
-                              </p>
-                            </div>
-                            <div className="p-2.5 rounded-xl bg-black/50 border border-[rgba(248,250,252,0.12)]">
-                              <span className="text-[10px] uppercase tracking-[0.16em] text-[#9aa0b0] block mb-0.5">
-                                Offering
-                              </span>
-                              <p className="text-xs text-[#e2e8f0] leading-relaxed line-clamp-2">
-                                {founder.offering[0]}
-                              </p>
-                            </div>
-                          </div>
+                          {founder.tagline && founder.tagline !== founder.oneLinerPitch && (
+                            <p className="text-xs text-[#b6bccb] leading-relaxed line-clamp-2">
+                              {founder.tagline}
+                            </p>
+                          )}
                         </div>
                         <div className="pt-2.5 border-t border-[rgba(248,250,252,0.14)] flex items-center justify-between text-[11px] text-[#b6bccb]">
                           <span className="uppercase tracking-[0.16em] text-[#9aa0b0]">Met at</span>
@@ -349,10 +462,10 @@ export const CardStage: React.FC<CardStageProps> = ({
                 <motion.div
                   animate={{ rotateY: isFlipped ? 180 : 0 }}
                   transition={{ type: 'spring', stiffness: 185, damping: 22, mass: 0.9 }}
-                  className="w-full min-h-[340px] sm:min-h-[370px] transform-style-3d relative rounded-[24px] shadow-[0_26px_60px_rgba(0,0,0,0.95)]"
+                  className="w-full min-h-[320px] sm:min-h-[360px] transform-style-3d relative rounded-[24px] shadow-[0_26px_60px_rgba(0,0,0,0.95)]"
                 >
                   {/* ================= FRONT FACE ================= */}
-                  <div className="w-full h-full min-h-[340px] sm:min-h-[370px] rounded-[24px] p-6 sm:p-7 obsidian-card-stock font-card-sans text-[#f8fafc] border border-[rgba(248,250,252,0.2)] backface-hidden select-none relative overflow-hidden flex flex-col justify-between shadow-[inset_0_1px_0_rgba(248,250,252,0.25)]">
+                  <div className="w-full h-full min-h-[320px] sm:min-h-[360px] rounded-[24px] p-6 sm:p-7 obsidian-card-stock font-card-sans text-[#f8fafc] border border-[rgba(248,250,252,0.2)] backface-hidden select-none relative overflow-hidden flex flex-col justify-between shadow-[inset_0_1px_0_rgba(248,250,252,0.25)]">
                     <motion.div
                       className="absolute inset-0 pointer-events-none transition-opacity duration-200"
                       style={{
@@ -401,8 +514,8 @@ export const CardStage: React.FC<CardStageProps> = ({
                     </div>
                   </div>
 
-                  {/* ================= BACK FACE ================= */}
-                  <div className="w-full h-full min-h-[340px] sm:min-h-[370px] rounded-[24px] p-6 sm:p-7 obsidian-card-stock font-card-sans text-[#f8fafc] border border-[rgba(248,250,252,0.2)] rotate-y-180 backface-hidden absolute inset-0 select-none flex flex-col justify-between overflow-hidden shadow-[inset_0_1px_0_rgba(248,250,252,0.25)]">
+                  {/* ================= BACK FACE (QUICK LOOK INTRO) ================= */}
+                  <div className="w-full h-full min-h-[320px] sm:min-h-[360px] rounded-[24px] p-6 sm:p-7 obsidian-card-stock font-card-sans text-[#f8fafc] border border-[rgba(248,250,252,0.2)] rotate-y-180 backface-hidden absolute inset-0 select-none flex flex-col justify-between overflow-hidden shadow-[inset_0_1px_0_rgba(248,250,252,0.25)]">
                     <motion.div
                       className="absolute inset-0 pointer-events-none transition-opacity duration-200"
                       style={{
@@ -426,40 +539,27 @@ export const CardStage: React.FC<CardStageProps> = ({
                       </div>
                     </div>
 
-                    <div className="my-auto space-y-3 py-2">
+                    <div className="my-auto space-y-3 py-2 text-left">
                       <div>
-                        <span className="text-[10px] uppercase tracking-[0.2em] text-[#9aa0b0] block mb-0.5">
-                          Garment
-                        </span>
-                        <p className="font-card-serif italic text-base text-[#f8fafc] leading-snug">
-                          {founder.metAt.garmentType}
-                        </p>
+                        <div className="font-card-serif text-lg sm:text-xl text-[#f8fafc] leading-snug">
+                          {founder.name}
+                        </div>
+                        <div className="text-[11px] uppercase tracking-[0.16em] text-[#9aa0b0] mt-0.5">
+                          {founder.role} · {founder.company}
+                        </div>
                       </div>
 
                       <div className="hairline-silver" />
 
-                      <p className="font-card-serif italic text-lg leading-snug text-[#f8fafc]">
-                        &ldquo;{founder.oneLinerPitch}&rdquo;
+                      <p className="font-card-serif italic text-lg leading-snug text-[#f8fafc] line-clamp-3">
+                        &ldquo;{founder.oneLinerPitch || descriptionText}&rdquo;
                       </p>
 
-                      <div className="grid grid-cols-2 gap-2.5 pt-1">
-                        <div className="p-2.5 rounded-xl bg-black/55 border border-[rgba(248,250,252,0.14)] text-left">
-                          <span className="text-[10px] uppercase tracking-[0.16em] text-[#9aa0b0] block mb-0.5">
-                            Seeking
-                          </span>
-                          <p className="text-xs text-[#e2e8f0] leading-relaxed line-clamp-2">
-                            {founder.seeking[0]}
-                          </p>
-                        </div>
-                        <div className="p-2.5 rounded-xl bg-black/55 border border-[rgba(248,250,252,0.14)] text-left">
-                          <span className="text-[10px] uppercase tracking-[0.16em] text-[#9aa0b0] block mb-0.5">
-                            Offering
-                          </span>
-                          <p className="text-xs text-[#e2e8f0] leading-relaxed line-clamp-2">
-                            {founder.offering[0]}
-                          </p>
-                        </div>
-                      </div>
+                      {founder.tagline && founder.tagline !== founder.oneLinerPitch && (
+                        <p className="text-xs text-[#b6bccb] leading-relaxed line-clamp-2">
+                          {founder.tagline}
+                        </p>
+                      )}
                     </div>
 
                     <div className="pt-2.5 border-t border-[rgba(248,250,252,0.14)] flex items-center justify-between gap-2 text-xs text-[#b6bccb]">
@@ -476,85 +576,164 @@ export const CardStage: React.FC<CardStageProps> = ({
             </motion.div>
           </div>
 
-          <div className="mt-3.5 flex items-center justify-center gap-2 text-center">
-            {!isFlipped ? (
-              <>
-                <CuffHandshakeGraphic size="sm" className="opacity-70" />
-                <p className="text-xs text-[#9aa0b0] tracking-normal">
-                  Tap card to flip for NFC credentials
-                </p>
-              </>
-            ) : (
-              <div className="flex items-center gap-1.5 text-[#9aa0b0]">
-                <ChevronDown className="w-3.5 h-3.5 text-[#b6bccb]" strokeWidth={1.5} />
-                <span className="text-xs tracking-wide">Scroll for contact details</span>
-              </div>
-            )}
           </div>
-        </div>
 
-        {/* Immediate 1-Tap Conversation Strip (WhatsApp, Call, Email) */}
-        <div className="grid grid-cols-3 gap-2.5">
-          {whatsappUrl ? (
-            <a
-              href={whatsappUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="min-h-[48px] px-3 rounded-2xl bg-[#0b1611] border border-[#25D366]/45 hover:border-[#25D366] hover:shadow-[0_0_20px_rgba(37,211,102,0.28)] text-[#f8fafc] text-xs font-medium flex items-center justify-center gap-2 whitespace-nowrap transition-all duration-200 active:scale-[0.98]"
-            >
-              <MessageCircle className="w-4 h-4 text-[#25D366] shrink-0" strokeWidth={1.8} />
-              <span>WhatsApp</span>
-            </a>
-          ) : (
-            <div
-              aria-disabled="true"
-              title="No phone number saved for WhatsApp"
-              className="min-h-[48px] px-3 rounded-2xl bg-[#090a0f] border border-[rgba(248,250,252,0.08)] text-[#8b91a1]/60 text-xs font-medium flex items-center justify-center gap-2 whitespace-nowrap select-none"
-            >
-              <MessageCircle className="w-4 h-4 shrink-0" strokeWidth={1.5} />
-              <span>WhatsApp</span>
+          {/* Immediate 1-Tap Conversation Strip (smoothly fades out as user scrolls down) */}
+          <motion.div
+            aria-hidden={isDetailsRevealed}
+            style={
+              shouldReduceMotion
+                ? undefined
+                : {
+                    opacity: quickStripOpacity,
+                    y: quickStripY,
+                    scale: quickStripScale,
+                    height: quickStripHeight,
+                    marginTop: quickStripMarginTop,
+                    overflow: quickStripOverflow,
+                  }
+            }
+            animate={
+              shouldReduceMotion
+                ? {
+                    opacity: isDetailsRevealed ? 0 : 1,
+                    height: isDetailsRevealed ? 0 : 'auto',
+                    marginTop: isDetailsRevealed ? -STAGE_GAP_PX : 0,
+                    overflow: isDetailsRevealed ? 'hidden' : 'visible',
+                  }
+                : undefined
+            }
+            transition={shouldReduceMotion ? { duration: 0.12 } : undefined}
+            className={`w-full ${
+              isDetailsRevealed ? 'pointer-events-none select-none' : ''
+            } ${hasScrolledPastQuickStrip ? 'invisible' : 'visible'}`}
+          >
+            <div className="grid grid-cols-3 gap-2.5 w-full">
+              {whatsappUrl ? (
+                <a
+                  href={whatsappUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  tabIndex={isDetailsRevealed ? -1 : undefined}
+                  className="min-h-[48px] px-3 rounded-2xl bg-[#0b1611] border border-[#25D366]/45 hover:border-[#25D366] hover:shadow-[0_0_20px_rgba(37,211,102,0.28)] text-[#f8fafc] text-xs font-medium flex items-center justify-center gap-2 whitespace-nowrap transition-all duration-200 active:scale-[0.98]"
+                >
+                  <MessageCircle className="w-4 h-4 text-[#25D366] shrink-0" strokeWidth={1.8} />
+                  <span>WhatsApp</span>
+                </a>
+              ) : (
+                <div
+                  aria-disabled="true"
+                  title="No phone number saved for WhatsApp"
+                  className="min-h-[48px] px-3 rounded-2xl bg-[#090a0f] border border-[rgba(248,250,252,0.08)] text-[#8b91a1]/60 text-xs font-medium flex items-center justify-center gap-2 whitespace-nowrap select-none"
+                >
+                  <MessageCircle className="w-4 h-4 shrink-0" strokeWidth={1.5} />
+                  <span>WhatsApp</span>
+                </div>
+              )}
+
+              {founder.phone ? (
+                <a
+                  href={`tel:${founder.phone.replace(/\s+/g, '')}`}
+                  tabIndex={isDetailsRevealed ? -1 : undefined}
+                  className="min-h-[48px] px-3 rounded-2xl bg-[#090a0f] border border-[rgba(248,250,252,0.16)] hover:border-[#38bdf8]/75 hover:shadow-[0_0_18px_rgba(56,189,248,0.22)] text-[#f8fafc] text-xs font-medium flex items-center justify-center gap-2 whitespace-nowrap transition-all duration-200 active:scale-[0.98]"
+                >
+                  <Phone className="w-4 h-4 text-[#38bdf8] shrink-0" strokeWidth={1.6} />
+                  <span>Call</span>
+                </a>
+              ) : (
+                <div
+                  aria-disabled="true"
+                  className="min-h-[48px] px-3 rounded-2xl bg-[#090a0f] border border-[rgba(248,250,252,0.08)] text-[#8b91a1]/60 text-xs font-medium flex items-center justify-center gap-2 whitespace-nowrap select-none"
+                >
+                  <Phone className="w-4 h-4 shrink-0" strokeWidth={1.5} />
+                  <span>Call</span>
+                </div>
+              )}
+
+              {founder.email ? (
+                <a
+                  href={`mailto:${founder.email}`}
+                  tabIndex={isDetailsRevealed ? -1 : undefined}
+                  className="min-h-[48px] px-3 rounded-2xl bg-[#090a0f] border border-[rgba(248,250,252,0.16)] hover:border-[#38bdf8]/75 hover:shadow-[0_0_18px_rgba(56,189,248,0.22)] text-[#f8fafc] text-xs font-medium flex items-center justify-center gap-2 whitespace-nowrap transition-all duration-200 active:scale-[0.98]"
+                >
+                  <Mail className="w-4 h-4 text-[#38bdf8] shrink-0" strokeWidth={1.6} />
+                  <span>Email</span>
+                </a>
+              ) : (
+                <div
+                  aria-disabled="true"
+                  className="min-h-[48px] px-3 rounded-2xl bg-[#090a0f] border border-[rgba(248,250,252,0.08)] text-[#8b91a1]/60 text-xs font-medium flex items-center justify-center gap-2 whitespace-nowrap select-none"
+                >
+                  <Mail className="w-4 h-4 shrink-0" strokeWidth={1.5} />
+                  <span>Email</span>
+                </div>
+              )}
             </div>
-          )}
+          </motion.div>
 
-          {founder.phone ? (
-            <a
-              href={`tel:${founder.phone.replace(/\s+/g, '')}`}
-              className="min-h-[48px] px-3 rounded-2xl bg-[#090a0f] border border-[rgba(248,250,252,0.16)] hover:border-[#38bdf8]/75 hover:shadow-[0_0_18px_rgba(56,189,248,0.22)] text-[#f8fafc] text-xs font-medium flex items-center justify-center gap-2 whitespace-nowrap transition-all duration-200 active:scale-[0.98]"
+          {/* Scroll Down for More Info Trigger */}
+          <motion.div
+            aria-hidden={isDetailsRevealed}
+            style={
+              shouldReduceMotion
+                ? undefined
+                : {
+                    opacity: scrollHintOpacity,
+                    y: scrollHintY,
+                    height: scrollHintHeight,
+                    marginTop: scrollHintMarginTop,
+                    overflow: scrollHintOverflow,
+                  }
+            }
+            animate={
+              shouldReduceMotion
+                ? {
+                    opacity: isDetailsRevealed ? 0 : 1,
+                    height: isDetailsRevealed ? 0 : 'auto',
+                    marginTop: isDetailsRevealed ? -STAGE_GAP_PX : 0,
+                    overflow: isDetailsRevealed ? 'hidden' : 'visible',
+                  }
+                : undefined
+            }
+            transition={shouldReduceMotion ? { duration: 0.12 } : undefined}
+            className={`flex items-center justify-center ${
+              isDetailsRevealed ? 'pointer-events-none select-none' : ''
+            } ${hasScrolledPastQuickStrip ? 'invisible' : 'visible'}`}
+          >
+            <button
+              type="button"
+              onClick={handleScrollToMoreInfo}
+              tabIndex={isDetailsRevealed ? -1 : undefined}
+              className="min-h-[44px] px-4 rounded-full border border-[rgba(248,250,252,0.12)] hover:border-[#38bdf8]/65 bg-[#090a0f]/80 text-xs text-[#9aa0b0] hover:text-[#f8fafc] flex items-center justify-center gap-2 transition-all duration-200"
             >
-              <Phone className="w-4 h-4 text-[#38bdf8] shrink-0" strokeWidth={1.6} />
-              <span>Call</span>
-            </a>
-          ) : (
-            <div
-              aria-disabled="true"
-              className="min-h-[48px] px-3 rounded-2xl bg-[#090a0f] border border-[rgba(248,250,252,0.08)] text-[#8b91a1]/60 text-xs font-medium flex items-center justify-center gap-2 whitespace-nowrap select-none"
-            >
-              <Phone className="w-4 h-4 shrink-0" strokeWidth={1.5} />
-              <span>Call</span>
-            </div>
-          )}
+              <span>Scroll down for more info</span>
+              <ChevronDown className="w-3.5 h-3.5 text-[#38bdf8]" strokeWidth={1.7} />
+            </button>
+          </motion.div>
+        </motion.div>
 
-          {founder.email ? (
-            <a
-              href={`mailto:${founder.email}`}
-              className="min-h-[48px] px-3 rounded-2xl bg-[#090a0f] border border-[rgba(248,250,252,0.16)] hover:border-[#38bdf8]/75 hover:shadow-[0_0_18px_rgba(56,189,248,0.22)] text-[#f8fafc] text-xs font-medium flex items-center justify-center gap-2 whitespace-nowrap transition-all duration-200 active:scale-[0.98]"
-            >
-              <Mail className="w-4 h-4 text-[#38bdf8] shrink-0" strokeWidth={1.6} />
-              <span>Email</span>
-            </a>
-          ) : (
-            <div
-              aria-disabled="true"
-              className="min-h-[48px] px-3 rounded-2xl bg-[#090a0f] border border-[rgba(248,250,252,0.08)] text-[#8b91a1]/60 text-xs font-medium flex items-center justify-center gap-2 whitespace-nowrap select-none"
-            >
-              <Mail className="w-4 h-4 shrink-0" strokeWidth={1.5} />
-              <span>Email</span>
-            </div>
-          )}
-        </div>
-
-        {/* ================= INDIVIDUAL DESCRIPTION & PROFILE DETAILS ================= */}
-        <div className="space-y-5">
+        {/* ================= ADDITIONAL USER DETAILS (PROGRESSIVELY REVEALED ON SCROLL) ================= */}
+        <motion.div
+          ref={detailsSectionRef}
+          style={
+            shouldReduceMotion
+              ? undefined
+              : {
+                  opacity: detailsOpacity,
+                  y: detailsY,
+                }
+          }
+          animate={
+            shouldReduceMotion
+              ? { opacity: isDetailsRevealed ? 1 : 0 }
+              : undefined
+          }
+          transition={shouldReduceMotion ? { duration: 0.14 } : undefined}
+          aria-hidden={!isDetailsRevealed}
+          className={`space-y-5 scroll-mt-24 pt-2 ${
+            isDetailsRevealed ? 'pointer-events-auto' : 'pointer-events-none select-none'
+          }`}
+        >
           {/* 1. Identity & Description Immediately Visible */}
           <div className="p-5 rounded-2xl bg-[#090a0f] border border-[rgba(248,250,252,0.16)] space-y-3">
             <div className="flex items-start justify-between gap-3">
@@ -572,7 +751,7 @@ export const CardStage: React.FC<CardStageProps> = ({
                   type="button"
                   onClick={() => onTogglePin(founder.id)}
                   aria-pressed={Boolean(founder.isPinned)}
-                  aria-label={founder.isPinned ? 'Unpin card from top' : 'Pin card to top'}
+                  aria-label={founder.isPinned ? 'Unpin card from front' : 'Pin card to front'}
                   className={`min-h-[44px] px-3.5 shrink-0 rounded-xl border text-xs font-medium flex items-center gap-1.5 transition-all duration-200 ${
                     founder.isPinned
                       ? 'bg-[#11192a] border-[#38bdf8] text-[#f8fafc] shadow-[0_0_16px_rgba(56,189,248,0.32)]'
@@ -595,11 +774,16 @@ export const CardStage: React.FC<CardStageProps> = ({
                 About
               </span>
               <p className="text-sm text-[#e2e8f0] leading-relaxed">{descriptionText}</p>
-              <p className="text-[13px] italic text-[#b6bccb] leading-relaxed pt-1">
-                &ldquo;{founder.oneLinerPitch}&rdquo;
-              </p>
+              {founder.oneLinerPitch && (
+                <p className="text-[13px] italic text-[#b6bccb] leading-relaxed pt-1">
+                  &ldquo;{founder.oneLinerPitch}&rdquo;
+                </p>
+              )}
             </div>
           </div>
+
+          {/* Context cue (automatic): when / how you met. Delete this line to remove the feature. */}
+          <MetContextLine founder={founder} />
 
           {/* 2. Category Slider with #38bdf8 Blue Hover Glow & Contextual Confirm Button */}
           {availableDecks.length > 0 && onChangeDeck && (() => {
@@ -869,7 +1053,7 @@ export const CardStage: React.FC<CardStageProps> = ({
               <span>Remove card</span>
             </button>
           </div>
-        </div>
+        </motion.div>
       </div>
 
       {/* Custom In-App Remove Confirmation Sheet */}
