@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import {
   motion,
   AnimatePresence,
@@ -104,7 +105,7 @@ export const CardStage: React.FC<CardStageProps> = ({
   const scrollHintOverflow = useTransform(smoothScrollY, (v) => (v <= 0 ? 'visible' : 'hidden'));
   const quickViewMinHeight = useTransform(
     smoothScrollY,
-    (v) => `calc((100dvh - 82px) * ${1 - Math.min(Math.max(v / QUICK_VIEW_COLLAPSE_PX, 0), 1)})`
+    (v) => `calc((100dvh - var(--stage-chrome)) * ${1 - Math.min(Math.max(v / QUICK_VIEW_COLLAPSE_PX, 0), 1)})`
   );
 
   // The quick-look area collapses while scrolling; stop the browser's scroll anchoring from
@@ -297,15 +298,16 @@ export const CardStage: React.FC<CardStageProps> = ({
       initial={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: 14, scale: 0.985 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
       transition={{ duration: shouldReduceMotion ? 0.1 : 0.26, ease: [0.22, 1, 0.36, 1] }}
-      className="w-full min-h-[100dvh] text-[#f8fafc] flex flex-col relative select-none"
+      className="w-full min-h-[100dvh] text-[#f8fafc] flex flex-col relative select-none pt-[env(safe-area-inset-top,0px)] sm:pt-0 [--stage-chrome:calc(env(safe-area-inset-top,0px)+env(safe-area-inset-bottom,0px)+104px)] sm:[--stage-chrome:82px]"
       style={{
         background: 'linear-gradient(180deg, #0b0c13 0%, #030305 100%)',
         paddingBottom: 'calc(11rem + env(safe-area-inset-bottom, 0px))',
       }}
     >
-      {/* Top Stage Header: Back Chevron (44px target) Top-Left + Tappd Logo Top-Right */}
+      {/* Tablet / desktop header (>= 640px): Back Chevron Top-Left + Tappd Logo Top-Right.
+          Phones (< 640px) have no header: their Back button lives bottom-left (see below). */}
       <header
-        className="sticky top-0 z-30 bg-[#07080c]/92 backdrop-blur-md px-5 pb-3.5 flex items-center justify-between border-b border-[rgba(248,250,252,0.1)]"
+        className="hidden sm:flex sticky top-0 z-30 bg-[#07080c]/92 backdrop-blur-md px-5 pb-3.5 items-center justify-between border-b border-[rgba(248,250,252,0.1)]"
         style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 14px)' }}
       >
         <button
@@ -320,6 +322,28 @@ export const CardStage: React.FC<CardStageProps> = ({
         <TappdLogo size="sm" align="right" />
       </header>
 
+      {/* Phones only: Back button bottom-left, level with the floating menu button on the right.
+          Portalled to <body> so the card's entrance transform can't offset a fixed element. */}
+      {createPortal(
+        <>
+          <div
+            aria-hidden="true"
+            className="sm:hidden fixed top-0 inset-x-0 z-30 bg-[#07080c]/92 backdrop-blur-md pointer-events-none"
+            style={{ height: 'env(safe-area-inset-top, 0px)' }}
+          />
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Back to wallet deck"
+            className="sm:hidden fixed left-5 z-40 w-14 h-14 rounded-full bg-[#12141c] border border-slate-500/70 text-[#f8fafc] flex items-center justify-center shadow-[0_8px_24px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.18)] transition-all duration-200 active:scale-90"
+            style={{ bottom: 'calc(24px + env(safe-area-inset-bottom, 0px))' }}
+          >
+            <ChevronLeft className="w-5 h-5" strokeWidth={1.5} />
+          </button>
+        </>,
+        document.body
+      )}
+
       {/* Scrollable Stage + Profile Body */}
       <div className="flex-1 px-5 sm:px-6 pt-3 max-w-md sm:max-w-lg mx-auto w-full">
         {/* ================= INITIAL QUICK-LOOK VIEWPORT ================= */}
@@ -330,7 +354,7 @@ export const CardStage: React.FC<CardStageProps> = ({
             shouldReduceMotion
               ? isDetailsRevealed
                 ? 'min-h-0'
-                : 'min-h-[calc(100dvh-82px)]'
+                : 'min-h-[calc(100dvh-var(--stage-chrome))]'
               : ''
           } flex flex-col items-center justify-center py-4 gap-5`}
         >
