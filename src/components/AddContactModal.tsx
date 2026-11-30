@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { X, Plus } from 'lucide-react';
 import { FounderProfile } from '../types';
+import { ContactFields } from './ContactFields';
+import { useContactChecks } from '../hooks/useContactChecks';
 
 interface AddContactModalProps {
   availableDecks?: string[];
@@ -34,10 +36,15 @@ export const AddContactModal: React.FC<AddContactModalProps> = ({
   const [garmentType, setGarmentType] = useState('Tailored Wool Blazer');
   const [cuff, setCuff] = useState<'left-cuff' | 'right-cuff'>('left-cuff');
   const [eventMet, setEventMet] = useState('');
+  const checks = useContactChecks();
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim() || !company.trim() || !role.trim()) return;
+
+    // Phone / email: soft warnings first, stricter if it keeps happening (see useContactChecks)
+    const contact = checks.validateOnSubmit(phone, email);
+    if (!contact.ok) return;
 
     const code = String(Math.floor(1000 + Math.random() * 9000));
     const slug = name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-');
@@ -64,8 +71,8 @@ export const AddContactModal: React.FC<AddContactModalProps> = ({
       seeking: seeking.trim() ? [seeking.trim()] : ['Strategic partnerships'],
       offering: offering.trim() ? [offering.trim()] : ['Direct founder exchange'],
       tags: ['Manual', deck || 'Founders', company.trim()],
-      email: email.trim(),
-      phone: phone.trim() || undefined,
+      email: contact.email,
+      phone: contact.phone || undefined,
       calendarUrl: calendarUrl.trim() || undefined,
       location: location.trim() || 'New York, NY',
       metAt: {
@@ -150,22 +157,14 @@ export const AddContactModal: React.FC<AddContactModalProps> = ({
             />
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            <input
-              type="tel"
-              placeholder="Phone / WhatsApp (e.g. +1 415...)"
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-              className="min-h-[44px] bg-[#11131b] text-[#f8fafc] placeholder-[#8b91a1] px-3 rounded-xl border border-[rgba(248,250,252,0.14)] focus:border-[#cbd5e1] focus:outline-none"
-            />
-            <input
-              type="email"
-              placeholder="Email Address"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              className="min-h-[44px] bg-[#11131b] text-[#f8fafc] placeholder-[#8b91a1] px-3 rounded-xl border border-[rgba(248,250,252,0.14)] focus:border-[#cbd5e1] focus:outline-none"
-            />
-          </div>
+          <ContactFields
+            phone={phone}
+            email={email}
+            onPhoneChange={setPhone}
+            onEmailChange={setEmail}
+            checks={checks}
+            inputClassName="w-full min-h-[44px] bg-[#11131b] text-[#f8fafc] placeholder-[#8b91a1] px-3 rounded-xl border border-[rgba(248,250,252,0.14)] focus:border-[#cbd5e1] focus:outline-none"
+          />
 
           <input
             type="url"

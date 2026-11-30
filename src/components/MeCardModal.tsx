@@ -18,6 +18,8 @@ import { FounderProfile, GarmentCategory, GarmentEntry } from '../types';
 import { buildCardShareUrl, getActiveNfcCode } from '../utils/nfcPayload';
 import { TappdLogo } from './TappdLogo';
 import { PWAInstallButton } from './PWAInstallButton';
+import { ContactFields } from './ContactFields';
+import { useContactChecks } from '../hooks/useContactChecks';
 
 interface MeCardModalProps {
   profile: FounderProfile;
@@ -62,6 +64,7 @@ export const MeCardModal: React.FC<MeCardModalProps> = ({
   const [sharedFeedback, setSharedFeedback] = useState(false);
   const [showQrBackup, setShowQrBackup] = useState(false);
   const [savedSuccess, setSavedSuccess] = useState(false);
+  const checks = useContactChecks();
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
 
@@ -200,7 +203,12 @@ export const MeCardModal: React.FC<MeCardModalProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    await onSave(editProfile);
+    // Phone / email: soft warnings first, stricter if it keeps happening (see useContactChecks)
+    const contact = checks.validateOnSubmit(editProfile.phone || '', editProfile.email || '');
+    if (!contact.ok) return;
+    const cleaned = { ...editProfile, phone: contact.phone || undefined, email: contact.email };
+    setEditProfile(cleaned);
+    await onSave(cleaned);
     setSavedSuccess(true);
     setTimeout(() => setSavedSuccess(false), 2000);
   };
@@ -424,22 +432,14 @@ export const MeCardModal: React.FC<MeCardModalProps> = ({
             />
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            <input
-              type="tel"
-              placeholder="Phone / WhatsApp (e.g. +1 415...)"
-              value={editProfile.phone || ''}
-              onChange={(e) => setEditProfile({ ...editProfile, phone: e.target.value })}
-              className="min-h-[44px] bg-[#11131b] text-[#f8fafc] px-3 rounded-xl border border-[rgba(248,250,252,0.14)] focus:border-[#cbd5e1] focus:outline-none"
-            />
-            <input
-              type="email"
-              placeholder="Email"
-              value={editProfile.email}
-              onChange={(e) => setEditProfile({ ...editProfile, email: e.target.value })}
-              className="min-h-[44px] bg-[#11131b] text-[#f8fafc] px-3 rounded-xl border border-[rgba(248,250,252,0.14)] focus:border-[#cbd5e1] focus:outline-none"
-            />
-          </div>
+          <ContactFields
+            phone={editProfile.phone || ''}
+            email={editProfile.email || ''}
+            onPhoneChange={(v) => setEditProfile((prev) => ({ ...prev, phone: v }))}
+            onEmailChange={(v) => setEditProfile((prev) => ({ ...prev, email: v }))}
+            checks={checks}
+            inputClassName="w-full min-h-[44px] bg-[#11131b] text-[#f8fafc] px-3 rounded-xl border border-[rgba(248,250,252,0.14)] focus:border-[#cbd5e1] focus:outline-none"
+          />
 
           <input
             type="text"
