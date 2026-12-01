@@ -3,12 +3,17 @@ import { motion, AnimatePresence, useReducedMotion } from 'motion/react';
 import { CreditCard, Plus, User, X } from 'lucide-react';
 import { hapticTapSelection } from '../utils/audio';
 
+const LONG_PRESS_MS = 700; // how long to hold the logo to switch version
+const HOLD_RING_DELAY_MS = 180; // ring appears after this, so ordinary taps never flash it
+
 interface RadialHomeMenuProps {
   enableDockLayout?: boolean;
   onGoDeck: () => void;
   onOpenNfcTap: () => void;
   onOpenAddContact: () => void;
   onOpenAccount: () => void;
+  /** Press and hold the logo button: used to switch between the free and Atelier versions */
+  onLongPress?: () => void;
 }
 
 export const RadialHomeMenu: React.FC<RadialHomeMenuProps> = ({
@@ -17,8 +22,13 @@ export const RadialHomeMenu: React.FC<RadialHomeMenuProps> = ({
   onOpenNfcTap,
   onOpenAddContact,
   onOpenAccount,
+  onLongPress,
 }) => {
   const [isOpen, setIsOpen] = useState(false);
+  const [isHolding, setIsHolding] = useState(false);
+  const holdTimerRef = useRef<number | null>(null);
+  const holdStartRef = useRef<{ x: number; y: number } | null>(null);
+  const longPressFiredRef = useRef(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const shouldReduceMotion = useReducedMotion();
 
@@ -31,6 +41,19 @@ export const RadialHomeMenu: React.FC<RadialHomeMenuProps> = ({
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen]);
+
+  const cancelHold = () => {
+    if (holdTimerRef.current !== null) {
+      window.clearTimeout(holdTimerRef.current);
+      holdTimerRef.current = null;
+    }
+    holdStartRef.current = null;
+    setIsHolding(false);
+  };
+
+  useEffect(() => () => {
+    if (holdTimerRef.current !== null) window.clearTimeout(holdTimerRef.current);
+  }, []);
 
   // Revolver barrel rollout anchored at the bottom-right corner, indexing from bottom to top
   const radius = 148;
@@ -100,7 +123,7 @@ export const RadialHomeMenu: React.FC<RadialHomeMenuProps> = ({
             style={{
               transformOrigin: 'calc(100% - 48px) calc(100% - 52px)',
               background:
-                'radial-gradient(circle at calc(100% - 48px) calc(100% - 52px), rgba(3,3,5,0.95) 0%, rgba(3,3,5,0.82) 32%, rgba(3,3,5,0.5) 62%, rgba(3,3,5,0.14) 100%)',
+                'radial-gradient(circle at calc(100% - 48px) calc(100% - 52px), rgb(var(--base-rgb, 3 3 5) / 0.95) 0%, rgb(var(--base-rgb, 3 3 5) / 0.82) 32%, rgb(var(--base-rgb, 3 3 5) / 0.5) 62%, rgb(var(--base-rgb, 3 3 5) / 0.14) 100%)',
               backdropFilter: 'blur(2px)',
             }}
             aria-hidden="true"
@@ -263,13 +286,68 @@ export const RadialHomeMenu: React.FC<RadialHomeMenuProps> = ({
           }
           className="relative w-14 h-14 rounded-full"
         >
+          {/* Hold-progress ring: appears a moment into a press, fills up, then the tier switches */}
+          {isHolding && (
+            <svg
+              className="pointer-events-none absolute -inset-[7px] w-[calc(100%+14px)] h-[calc(100%+14px)]"
+              viewBox="0 0 70 70"
+              aria-hidden="true"
+            >
+              <motion.circle
+                cx="35"
+                cy="35"
+                r="32"
+                fill="none"
+                strokeWidth="2.5"
+                strokeLinecap="round"
+                style={{ stroke: 'rgb(var(--accent-rgb, 56 189 248))', rotate: -90, transformOrigin: '35px 35px' }}
+                initial={{ pathLength: 0, opacity: 0 }}
+                animate={{ pathLength: 1, opacity: 1 }}
+                transition={{
+                  pathLength: { duration: (LONG_PRESS_MS - HOLD_RING_DELAY_MS) / 1000, delay: HOLD_RING_DELAY_MS / 1000, ease: 'linear' },
+                  opacity: { duration: 0.12, delay: HOLD_RING_DELAY_MS / 1000 },
+                }}
+              />
+            </svg>
+          )}
           <motion.button
             type="button"
+            onPointerDown={(e) => {
+              if (!onLongPress || isOpen) return;
+              if (e.pointerType === 'mouse' && e.button !== 0) return;
+              longPressFiredRef.current = false;
+              holdStartRef.current = { x: e.clientX, y: e.clientY };
+              setIsHolding(true);
+              holdTimerRef.current = window.setTimeout(() => {
+                holdTimerRef.current = null;
+                longPressFiredRef.current = true;
+                setIsHolding(false);
+                if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+                  navigator.vibrate([18, 40, 18]);
+                }
+                onLongPress();
+              }, LONG_PRESS_MS);
+            }}
+            onPointerMove={(e) => {
+              const start = holdStartRef.current;
+              if (!start) return;
+              if (Math.hypot(e.clientX - start.x, e.clientY - start.y) > 10) cancelHold();
+            }}
+            onPointerUp={cancelHold}
+            onPointerCancel={cancelHold}
+            onPointerLeave={cancelHold}
+            onContextMenu={(e) => {
+              if (onLongPress) e.preventDefault();
+            }}
             whileHover={shouldReduceMotion ? undefined : { scale: 1.07 }}
             whileTap={shouldReduceMotion ? undefined : { scale: 0.93 }}
             animate={shouldReduceMotion ? undefined : { rotate: isOpen ? 90 : 0 }}
             transition={{ type: 'spring', stiffness: 320, damping: 24 }}
             onClick={() => {
+              if (longPressFiredRef.current) {
+                longPressFiredRef.current = false; // the press was a long-press, not a tap
+                return;
+              }
               hapticTapSelection();
               setIsOpen((prev) => !prev);
             }}
@@ -277,6 +355,9 @@ export const RadialHomeMenu: React.FC<RadialHomeMenuProps> = ({
               isOpen ? 'p-[1.5px] tappd-glow-fill' : ''
             }`}
             style={{
+              WebkitTouchCallout: 'none',
+              userSelect: 'none',
+              touchAction: 'manipulation',
               boxShadow: isOpen
                 ? '0 0 24px rgba(254, 215, 170, 0.44), 0 0 34px rgba(245, 163, 255, 0.38), 0 10px 28px rgba(0, 0, 0, 0.92)'
                 : '0 8px 26px rgba(0, 0, 0, 0.9)',
@@ -290,7 +371,7 @@ export const RadialHomeMenu: React.FC<RadialHomeMenuProps> = ({
                 className="w-full h-full rounded-full flex items-center justify-center"
                 style={{
                   background:
-                    'radial-gradient(circle at 32% 24%, #181c28 0%, #090b10 62%, #040508 100%)',
+                    'radial-gradient(circle at 32% 24%, var(--menu-btn-a, #181c28) 0%, var(--menu-btn-b, #090b10) 62%, var(--menu-btn-c, #040508) 100%)',
                   boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.16)',
                 }}
               >

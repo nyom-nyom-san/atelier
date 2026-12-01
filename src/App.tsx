@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { LayoutGroup, motion, AnimatePresence, useReducedMotion } from 'motion/react';
 import { CheckCircle2 } from 'lucide-react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
@@ -14,6 +14,8 @@ import { SleeveTapSimulator } from './components/SleeveTapSimulator';
 import { RadialHomeMenu } from './components/RadialHomeMenu';
 import { AddContactModal } from './components/AddContactModal';
 import { MeCardModal } from './components/MeCardModal';
+import { AtelierTransition } from './components/AtelierTransition';
+import { applyTier, getStoredTier, type Tier } from './theme/atelierTheme';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { playNfcTapChime } from './utils/audio';
 import { deleteNote, resolveCardFromInputAsync, saveNote } from './utils/nfcPayload';
@@ -148,12 +150,28 @@ export default function App() {
   const [user, setUser] = useState<User | null>(null);
   const [isSyncing, setIsSyncing] = useState(false);
   const [focusedCardId, setFocusedCardId] = useState<string | null>(null);
-  const [cardContextMenuOpen, setCardContextMenuOpen] = useState(false);
   const [justReceivedId, setJustReceivedId] = useState<string | null>(null);
   const [showTapModal, setShowTapModal] = useState(false);
   const [showAddModal, setShowAddModal] = useState(false);
   const [showMyCardModal, setShowMyCardModal] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  // Free <-> Atelier (premium) switch: press and hold the logo button. Prototype only: no real payment yet.
+  const [tier, setTier] = useState<Tier>(getStoredTier);
+  const [tierTransition, setTierTransition] = useState<'upgrade' | 'downgrade' | null>(null);
+  useLayoutEffect(() => {
+    applyTier(tier);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const handleTierLongPress = () => {
+    if (tierTransition) return;
+    setTierTransition(tier === 'free' ? 'upgrade' : 'downgrade');
+  };
+  const handleTierCovered = () => {
+    const next: Tier = tier === 'free' ? 'atelier' : 'free';
+    applyTier(next);
+    setTier(next);
+  };
   const justReceivedTimerRef = useRef<number | null>(null);
   const toastTimerRef = useRef<number | null>(null);
 
@@ -480,7 +498,6 @@ export default function App() {
             focusedCardId={focusedCardId}
             onSelectCard={(id) => setFocusedCardId(id)}
             onOpenTap={() => setShowTapModal(true)}
-            onContextMenuOpenChange={setCardContextMenuOpen}
             justReceivedId={justReceivedId}
           />
         </motion.main>
@@ -497,7 +514,7 @@ export default function App() {
               className="fixed inset-0 z-40 flex flex-col items-center justify-center bg-[#030305]"
               style={{
                 backgroundImage:
-                  'radial-gradient(circle at 50% 45%, rgba(254, 215, 170, 0.09) 0%, rgba(245, 163, 255, 0.05) 28%, #030305 68%)',
+                  'radial-gradient(circle at 50% 45%, rgba(254, 215, 170, 0.09) 0%, rgba(245, 163, 255, 0.05) 28%, rgb(var(--base-rgb, 3 3 5)) 68%)',
               }}
               aria-hidden="true"
             >
@@ -536,14 +553,11 @@ export default function App() {
         )}
 
         {/* Bottom Floating Radial Navigation (Deck, Tap, Add, Me) */}
-        {introPhase !== 'splash' &&
-          !showTapModal &&
-          !showAddModal &&
-          !showMyCardModal &&
-          !cardContextMenuOpen && (
+        {introPhase !== 'splash' && !showTapModal && !showAddModal && !showMyCardModal && (
           <RadialHomeMenu
             enableDockLayout={introPhase === 'docking'}
             onGoDeck={handleGoDeck}
+            onLongPress={handleTierLongPress}
             onOpenNfcTap={() => {
               setShowAddModal(false);
               setShowMyCardModal(false);
@@ -624,6 +638,13 @@ export default function App() {
           <CheckCircle2 className="w-4 h-4 text-[#38bdf8] shrink-0" strokeWidth={1.5} />
           <span className="truncate">{toastMessage}</span>
         </div>
+      )}
+      {tierTransition && (
+        <AtelierTransition
+          kind={tierTransition}
+          onCovered={handleTierCovered}
+          onDone={() => setTierTransition(null)}
+        />
       )}
       </div>
     </LayoutGroup>

@@ -11,7 +11,7 @@ interface BlackBusinessCardProps {
   founder: FounderProfile;
   isFrontCard?: boolean;
   isJustReceived?: boolean;
-  /** Highlighted (blue glow) while its long-press action menu is open. */
+  /** Highlighted (glowing) while its long-press action menu is open. */
   isContextSelected?: boolean;
   /** Fades the stacked card while its standalone copy is shown in the long-press overlay. */
   isBackgroundDimmed?: boolean;
@@ -108,7 +108,7 @@ export const BlackBusinessCard: React.FC<BlackBusinessCardProps> = ({
   const sheenBackground = useTransform(
     [sheenX, sheenY],
     ([x, y]) =>
-      `radial-gradient(circle 240px at ${x}% ${y}%, rgba(248, 250, 252, 0.14), rgba(56, 189, 248, 0.05) 45%, transparent 75%)`
+      `radial-gradient(circle 240px at ${x}% ${y}%, rgba(248, 250, 252, 0.14), rgb(var(--accent-rgb, 56 189 248) / 0.05) 45%, transparent 75%)`
   );
 
   const handleCardMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
@@ -126,11 +126,11 @@ export const BlackBusinessCard: React.FC<BlackBusinessCardProps> = ({
     if (!isHovered) setIsHovered(true);
   };
 
-  const handleCardMouseLeave = () => {
+  function handleCardMouseLeave() {
     mouseX.set(0);
     mouseY.set(0);
     setIsHovered(false);
-  };
+  }
 
   // Name formatting: first name roman Cormorant, surname bold spaced Cinzel uppercase
   const nameParts = founder.name.trim().split(/\s+/);
@@ -140,7 +140,8 @@ export const BlackBusinessCard: React.FC<BlackBusinessCardProps> = ({
 
   const origin = founder.location;
   const stackY = index * CARD_STACK_STEP;
-  const hasBlueGlow = isContextSelected || isJustReceived;
+  // Blue glow (or violet in Atelier) shows for a freshly received card and for the long-press selection
+  const hasGlow = isContextSelected || isJustReceived;
 
   return (
     <motion.div
@@ -242,18 +243,26 @@ export const BlackBusinessCard: React.FC<BlackBusinessCardProps> = ({
     >
       <motion.div
         animate={
-          hasBlueGlow && !shouldReduceMotion
+          hasGlow && !shouldReduceMotion
             ? {
-                boxShadow: [
-                  '0 0 24px rgba(56,189,248,0.52), 0 0 54px rgba(56,189,248,0.2), 0 18px 42px rgba(0,0,0,0.96)',
-                  '0 0 42px rgba(56,189,248,0.82), 0 0 74px rgba(56,189,248,0.34), 0 20px 48px rgba(0,0,0,0.96)',
-                  '0 0 26px rgba(56,189,248,0.56), 0 0 54px rgba(56,189,248,0.22), 0 18px 42px rgba(0,0,0,0.96)',
-                ],
+                // Glow colour follows the active version (blue = free, violet = Atelier)
+                boxShadow: (() => {
+                  const glow =
+                    typeof document !== 'undefined' &&
+                    document.documentElement.getAttribute('data-tier') === 'atelier'
+                      ? '139,92,246'
+                      : '56,189,248';
+                  return [
+                    `0 0 24px rgba(${glow},0.52), 0 0 54px rgba(${glow},0.2), 0 18px 42px rgba(0,0,0,0.96)`,
+                    `0 0 42px rgba(${glow},0.82), 0 0 74px rgba(${glow},0.34), 0 20px 48px rgba(0,0,0,0.96)`,
+                    `0 0 26px rgba(${glow},0.56), 0 0 54px rgba(${glow},0.22), 0 18px 42px rgba(0,0,0,0.96)`,
+                  ];
+                })(),
               }
             : undefined
         }
         transition={
-          hasBlueGlow && !shouldReduceMotion
+          hasGlow && !shouldReduceMotion
             ? { duration: 1.6, repeat: Infinity, ease: 'easeInOut' }
             : undefined
         }
@@ -270,15 +279,15 @@ export const BlackBusinessCard: React.FC<BlackBusinessCardProps> = ({
         }`}
         style={{ minHeight: `${CARD_HEIGHT}px` }}
       >
-        {/* Subtle inner cyan aura & light sweep when newly scanned or selected via long press */}
-        {hasBlueGlow && (
+        {/* Subtle inner aura & light sweep when newly scanned into the deck or selected via long press */}
+        {hasGlow && (
           <>
             <div
               className="absolute inset-0 pointer-events-none"
               style={{
                 background: isContextSelected
-                  ? 'radial-gradient(ellipse at 50% 0%, rgba(56, 189, 248, 0.24) 0%, rgba(56, 189, 248, 0.06) 50%, transparent 80%)'
-                  : 'radial-gradient(ellipse at 50% 0%, rgba(56, 189, 248, 0.22) 0%, rgba(56, 189, 248, 0.05) 45%, transparent 75%)',
+                  ? 'radial-gradient(ellipse at 50% 0%, rgb(var(--accent-rgb, 56 189 248) / 0.24) 0%, rgb(var(--accent-rgb, 56 189 248) / 0.06) 50%, transparent 80%)'
+                  : 'radial-gradient(ellipse at 50% 0%, rgb(var(--accent-rgb, 56 189 248) / 0.22) 0%, rgb(var(--accent-rgb, 56 189 248) / 0.05) 45%, transparent 75%)',
               }}
             />
             {isJustReceived && !shouldReduceMotion && (
@@ -289,7 +298,7 @@ export const BlackBusinessCard: React.FC<BlackBusinessCardProps> = ({
                 className="absolute inset-y-0 w-1/2 pointer-events-none"
                 style={{
                   background:
-                    'linear-gradient(105deg, transparent 0%, rgba(56, 189, 248, 0.26) 45%, rgba(248, 250, 252, 0.22) 52%, transparent 100%)',
+                    'linear-gradient(105deg, transparent 0%, rgb(var(--accent-rgb, 56 189 248) / 0.26) 45%, rgba(248, 250, 252, 0.22) 52%, transparent 100%)',
                 }}
               />
             )}
@@ -305,7 +314,7 @@ export const BlackBusinessCard: React.FC<BlackBusinessCardProps> = ({
         />
         <div
           className={`absolute top-0 left-0 right-0 ${
-            isJustReceived
+            hasGlow
               ? 'h-[2px] bg-[linear-gradient(to_right,transparent,#38bdf8,#e0f2fe,#38bdf8,transparent)]'
               : isFrontCard
               ? 'hairline-silver-bright'
@@ -351,7 +360,7 @@ export const BlackBusinessCard: React.FC<BlackBusinessCardProps> = ({
 
             {/* Visible "more actions" button: same sheet as long-press, for discoverability,
                 mouse and keyboard users. The ::before enlarges the tap area to ~44px. */}
-            {onLongPress && (
+            {onLongPress && !standalone && (
               <button
                 type="button"
                 aria-label={`More actions for ${founder.name}`}

@@ -189,6 +189,19 @@ export const CardStage: React.FC<CardStageProps> = ({
     };
   }, []);
 
+  // Esc = same as the back arrow
+useEffect(() => {
+  const handleEsc = (e: KeyboardEvent) => {
+    if (e.key !== 'Escape') return;
+    const target = e.target as HTMLElement | null;
+    // Don't leave the card while someone is typing in the notes box
+    if (target && (target.tagName === 'TEXTAREA' || target.tagName === 'INPUT')) return;
+    onClose();
+  };
+  window.addEventListener('keydown', handleEsc);
+  return () => window.removeEventListener('keydown', handleEsc);
+}, [onClose]);
+
   // Desktop 3D tilt motion values
   const mouseX = useMotionValue(0);
   const mouseY = useMotionValue(0);
