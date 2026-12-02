@@ -28,6 +28,7 @@ import { FounderProfile } from '../types';
 import { buildWhatsAppChatUrl } from '../utils/contactLinks';
 import { loadSavedNote, saveNote } from '../utils/nfcPayload';
 import { TappdLogo } from './TappdLogo';
+import { HoldToConfirmButton } from './HoldToConfirmButton';
 import { MetContextLine } from './MetContextLine';
 
 // Scroll-collapse of the quick-look area (px of page scroll over which each part collapses)
@@ -1131,16 +1132,15 @@ useEffect(() => {
                 >
                   Cancel
                 </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowDeleteSheet(false);
-                    onRemove(founder.id);
-                  }}
-                  className="min-h-[46px] rounded-xl bg-red-950/60 border border-red-400/50 hover:border-red-300 text-sm text-red-200 font-medium transition-colors"
-                >
-                  Remove
-                </button>
+                <HoldToConfirmButton
+                onConfirm={() => {
+                  setShowDeleteSheet(false);
+                  onRemove(founder.id);
+                }}
+                className="text-sm"
+              >
+                Hold to remove
+              </HoldToConfirmButton>
               </div>
             </motion.div>
           </div>

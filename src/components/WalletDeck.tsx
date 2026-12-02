@@ -28,6 +28,7 @@ import { CuffHandshakeGraphic } from './CuffHandshakeGraphic';
 import { TappdLogo } from './TappdLogo';
 import { PWAInstallButton } from './PWAInstallButton';
 import { hapticTapSelection } from '../utils/audio';
+import { HoldToConfirmButton } from './HoldToConfirmButton';
 
 interface WalletDeckProps {
   founders: FounderProfile[];
@@ -1130,17 +1131,16 @@ export const WalletDeck: React.FC<WalletDeckProps> = ({
                             >
                               Cancel
                             </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                hapticTapSelection();
-                                onRemoveFounder(contextFounder.id);
-                                closeContextMenu();
-                              }}
-                              className="min-h-[38px] px-3.5 rounded-xl bg-red-950/80 border border-red-400/60 text-xs font-medium text-red-100 hover:border-red-300 transition-colors"
-                            >
-                              Delete
-                            </button>
+                            <HoldToConfirmButton
+                            onConfirm={() => {
+                              hapticTapSelection();
+                              onRemoveFounder(contextFounder.id);
+                              closeContextMenu();
+                            }}
+                            className="px-3.5 text-xs"
+                          >
+                            Hold to delete
+                          </HoldToConfirmButton>
                           </div>
                         </div>
                       )}
