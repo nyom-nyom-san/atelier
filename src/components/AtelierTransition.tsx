@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { motion, useReducedMotion, AnimatePresence } from 'motion/react';
 import { ArrowRight, Check, Mail } from 'lucide-react';
 import { InkVeil, INK_MS } from './InkVeil';
-import { PaymentReceipt, RECEIPT_PRINT_MS } from './paymentReceipt';
+import { PaymentReceipt, RECEIPT_PRINT_MS } from './PaymentReceipt';
 import { sendReceiptEmail, type PaymentReceiptData } from '../services/payment';
 
 interface AtelierTransitionProps {
