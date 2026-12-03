@@ -101,7 +101,6 @@ export const PaymentReceipt: React.FC<{ receipt: PaymentReceiptData }> = ({ rece
       <div className="absolute inset-0 overflow-hidden px-6 pb-6">
         <motion.div
           className="mx-auto w-full max-w-[300px]"
-          style={{ filter: 'drop-shadow(0 0 0.6px rgba(244,242,250,0.55)) drop-shadow(0 14px 28px rgba(139,92,246,0.28))' }}
           initial={{ y: '-100%', opacity: reduceMotion ? 0 : 1 }}
           animate={reduceMotion ? { y: '0%', opacity: 1 } : { y: feed.y, opacity: 1 }}
           exit={{ y: '110vh', opacity: 1, transition: { duration: 0.55, ease: [0.5, 0, 0.9, 0.5] } }}
