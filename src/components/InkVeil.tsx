@@ -89,7 +89,7 @@ export const InkVeil: React.FC<InkVeilProps> = ({ run, originRef }) => {
         </filter>
         <mask id={`hole-${uid}`} maskUnits="userSpaceOnUse" {...area}>
           <rect {...area} fill="#fff" />
-          <g filter={`url(#ink-${uid})`} fill="#000">
+          <g fill="#000">
             <circle ref={blobRef} cx={w / 2} cy={h * 0.4} r="0" />
             <g ref={dropsRef}>
               {drops.map((_, i) => (
