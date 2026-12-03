@@ -15,10 +15,13 @@ import { RadialHomeMenu } from './components/RadialHomeMenu';
 import { AddContactModal } from './components/AddContactModal';
 import { MeCardModal } from './components/MeCardModal';
 import { AtelierTransition } from './components/AtelierTransition';
+import { PlanCard } from './components/PlanCard';
+import { chargeAtelierPlan, createDemoReceipt, type BillingCycle, type PaymentReceiptData,  } from './services/payment';   
 import { applyTier, getStoredTier, type Tier } from './theme/atelierTheme';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { playNfcTapChime } from './utils/audio';
 import { deleteNote, resolveCardFromInputAsync, saveNote } from './utils/nfcPayload';
+
 import { auth } from './firebase';
 import {
   deleteWalletCard,
@@ -163,10 +166,26 @@ export default function App() {
     applyTier(tier);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  const handleTierLongPress = () => {
-    if (tierTransition) return;
-    setTierTransition(tier === 'free' ? 'upgrade' : 'downgrade');
-  };
+
+    const [showPlanCard, setShowPlanCard] = useState(false);
+    const [receipt, setReceipt] = useState<PaymentReceiptData | undefined>(undefined);   
+    const handleTierLongPress = () => {
+      if (tierTransition || showPlanCard) return;
+      // Free: show the $2.99/month plan card first. Atelier: go straight back to free.
+      if (tier === 'free') setShowPlanCard(true);
+      else setTierTransition('downgrade');
+    };
+    const handlePayNow = (cycle: BillingCycle) => {
+      setShowPlanCard(false);
+      // DEMO receipt. TODO(payment API): use the receipt the server returns once the charge is approved.
+      setReceipt(createDemoReceipt(cycle));
+      setTierTransition('upgrade'); // "Processing payment…" -> "Payment successful" -> ink reveal
+      // TODO(payment API): the real charge starts here, while the processing screen is showing.
+      // When it is wired up, wait for the result before the success screen, and on failure close
+      // the transition and show an error toast instead of switching to Atelier. See services/payment.ts.
+      void chargeAtelierPlan(cycle);
+    };
+
   const handleTierCovered = () => {
     const next: Tier = tier === 'free' ? 'atelier' : 'free';
     applyTier(next);
@@ -639,8 +658,15 @@ export default function App() {
           <span className="truncate">{toastMessage}</span>
         </div>
       )}
+      
+      <AnimatePresence>
+        {showPlanCard && <PlanCard onClose={() => setShowPlanCard(false)} onPay={handlePayNow} />}
+      </AnimatePresence>
+
       {tierTransition && (
         <AtelierTransition
+          email={user?.email ?? undefined}
+          receipt={receipt}
           kind={tierTransition}
           onCovered={handleTierCovered}
           onDone={() => setTierTransition(null)}
