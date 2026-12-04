@@ -216,7 +216,7 @@ useEffect(() => {
   const sheenBackground = useTransform(
     [sheenX, sheenY],
     ([x, y]) =>
-      `radial-gradient(circle 240px at ${x}% ${y}%, rgba(248, 250, 252, 0.14), rgba(56, 189, 248, 0.05) 45%, transparent 75%)`
+      `radial-gradient(circle 240px at ${x}% ${y}%, rgba(248, 250, 252, 0.14), rgb(var(--accent-rgb, 56 189 248) / 0.05) 45%, transparent 75%)`
   );
 
   const handleCardMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {

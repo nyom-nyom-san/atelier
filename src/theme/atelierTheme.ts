@@ -38,6 +38,12 @@ const PALETTE: Record<string, string> = {
   '11192a': '241e3d', // selected
   '101828': '221c38', // hover
   '152238': '2b2450',
+  '161c2e': '211d31',
+  '121624': '1b1828',
+  '131622': '1b1828',
+  '0e111a': '1b1828',
+  '0b0d14': '0b0a12',
+  '07090f': '0b0a12',
   // Text
   f8fafc: 'f8f7fc',
   e2e8f0: 'e9e6f4',
@@ -59,6 +65,7 @@ const TRANSLUCENT: Record<string, [number, number, number]> = {
   '203,213,225': [196, 181, 253],
   '0,240,255': [167, 139, 250],
   '3,3,5': [7, 6, 13],
+  '186,230,253': [221, 214, 254], // pale highlight on the selected card (sky-200 -> violet-200)
 };
 
 /** CSS variables used by a few inline styles (they cannot be remapped from a stylesheet) */
@@ -85,24 +92,90 @@ function toHex([r, g, b]: [number, number, number]): string {
   return [r, g, b].map((n) => n.toString(16).padStart(2, '0')).join('');
 }
 
-const COLOR_RE =
-  /#([0-9a-fA-F]{6})\b|(rgba?)\(\s*(\d+)(\s*,\s*|\s+)(\d+)(\s*,\s*|\s+)(\d+)((?:\s*[,/]\s*[\d.]+%?)?)\s*\)/g;
+/**
+ * Matches every colour format the stylesheet can contain:
+ *  - #rrggbb and #rrggbbaa   (the production build turns "#38bdf8 at 80%" into #38bdf8cc)
+ *  - rgb()/rgba()            (dev build and browser-serialised values)
+ *  - oklab(L a b / alpha)    (the production build bakes colour-mix() into oklab values)
+ * Without the last two, the blue hover borders / glows stayed blue in the deployed Atelier theme.
+ */
+const NUM = '[+-]?(?:\\d+\\.?\\d*|\\.\\d+)';
+const COLOR_RE = new RegExp(
+  '#([0-9a-fA-F]{8}|[0-9a-fA-F]{6})\\b' +
+    '|(rgba?)\\(\\s*(\\d+)(\\s*,\\s*|\\s+)(\\d+)(\\s*,\\s*|\\s+)(\\d+)((?:\\s*[,/]\\s*[\\d.]+%?)?)\\s*\\)' +
+    `|oklab\\(\\s*(${NUM})(%?)\\s+(${NUM})\\s+(${NUM})(?:\\s*/\\s*([\\d.]+%?))?\\s*\\)`,
+  'g'
+);
+
+/** OKLab -> sRGB (0-255, rounded). Used to recognise colours the build has pre-computed. */
+function oklabToRgb(L: number, a: number, b: number): [number, number, number] {
+  const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3;
+  const m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3;
+  const s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;
+  const lin = [
+    4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+    -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+    -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s,
+  ];
+  const [r, g, bl] = lin.map((c) => {
+    const v = Math.min(1, Math.max(0, c));
+    const enc = v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055;
+    return Math.round(enc * 255);
+  });
+  return [r, g, bl];
+}
+
+/** Look a colour up in a table; allow +-1 per channel because oklab round-trips are not exact */
+function lookup(
+  table: Record<string, [number, number, number]>,
+  [r, g, b]: [number, number, number],
+  fuzzy: boolean
+): [number, number, number] | undefined {
+  const exact = table[`${r},${g},${b}`];
+  if (exact || !fuzzy) return exact;
+  for (let dr = -1; dr <= 1; dr++)
+    for (let dg = -1; dg <= 1; dg++)
+      for (let db = -1; db <= 1; db++) {
+        const hit = table[`${r + dr},${g + dg},${b + db}`];
+        if (hit) return hit;
+      }
+  return undefined;
+}
+
+const fmtAlpha = (alpha: number) => String(Math.round(alpha * 1000) / 1000);
 
 function mapColors(css: string): string {
   return css.replace(
     COLOR_RE,
-    (match, hex, fn, r, s1, g, s2, b, alphaPart) => {
+    (match, hex, fn, r, s1, g, s2, b, alphaPart, labL, labPct, labA, labB, labAlpha) => {
+      // #rrggbb / #rrggbbaa
       if (hex) {
-        const target = PALETTE[hex.toLowerCase()];
-        return target ? `#${target}` : match;
+        const rgb = hexToRgb(hex.slice(0, 6));
+        const alpha = hex.length === 8 ? parseInt(hex.slice(6, 8), 16) / 255 : 1;
+        const target = alpha < 1 ? lookup(TRANSLUCENT, rgb, false) || lookup(OPAQUE, rgb, false) : lookup(OPAQUE, rgb, false);
+        if (!target) return match;
+        return `#${toHex(target)}${hex.length === 8 ? hex.slice(6, 8) : ''}`;
       }
-      const key = `${r},${g},${b}`;
+      // oklab(L a b / alpha)
+      if (labL !== undefined) {
+        const L = labPct ? parseFloat(labL) / 100 : parseFloat(labL);
+        const rgb = oklabToRgb(L, parseFloat(labA), parseFloat(labB));
+        let alpha = 1;
+        if (labAlpha) alpha = labAlpha.endsWith('%') ? parseFloat(labAlpha) / 100 : parseFloat(labAlpha);
+        const target = alpha < 1 ? lookup(TRANSLUCENT, rgb, true) || lookup(OPAQUE, rgb, true) : lookup(OPAQUE, rgb, true);
+        if (!target) return match;
+        return alpha < 1
+          ? `rgba(${target[0]}, ${target[1]}, ${target[2]}, ${fmtAlpha(alpha)})`
+          : `rgb(${target[0]}, ${target[1]}, ${target[2]})`;
+      }
+      // rgb() / rgba()
       let alpha = 1;
       if (alphaPart) {
         const raw = alphaPart.replace(/^\s*[,/]\s*/, '');
         alpha = raw.endsWith('%') ? parseFloat(raw) / 100 : parseFloat(raw);
       }
-      const target = alpha < 1 ? TRANSLUCENT[key] || OPAQUE[key] : OPAQUE[key];
+      const rgb: [number, number, number] = [Number(r), Number(g), Number(b)];
+      const target = alpha < 1 ? lookup(TRANSLUCENT, rgb, false) || lookup(OPAQUE, rgb, false) : lookup(OPAQUE, rgb, false);
       if (!target) return match;
       return `${fn}(${target[0]}${s1}${target[1]}${s2}${target[2]}${alphaPart})`;
     }
