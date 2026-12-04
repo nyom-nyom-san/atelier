@@ -74,6 +74,7 @@ const inferDeck = (f: FounderProfile): string => {
 const sanitizeFounder = (f: FounderProfile): FounderProfile => ({
   ...f,
   deck: inferDeck(f),
+  baseCityId: f.baseCityId ?? INITIAL_FOUNDERS.find((init) => init.id === f.id)?.baseCityId,
   metAt: {
     ...f.metAt,
     nfcUid: cleanNfcCode(f.metAt?.nfcUid, f.id),
