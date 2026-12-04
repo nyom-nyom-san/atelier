@@ -34,6 +34,10 @@ export interface FounderProfile {
   github?: string;
   calendarUrl?: string;
   location: string;
+  /** Where this person works, as a GeoNames city id (see src/data/cities.ts). Drives the globe card. */
+  baseCityId?: number;
+  /** Own card only: keep the city off the shared card, so nobody else's globe shows it */
+  hideLocation?: boolean;
   metAt: MetContext;
   receivedAt?: string;
   privateNotes?: string;

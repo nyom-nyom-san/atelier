@@ -31,6 +31,7 @@ import { TappdLogo } from './TappdLogo';
 import { HoldToConfirmButton } from './HoldToConfirmButton';
 import { MetContextLine } from './MetContextLine';
 import { PolaroidSnap } from './PolaroidSnap';
+import { GlobeCard } from './GlobeCard';
 
 // Scroll-collapse of the quick-look area (px of page scroll over which each part collapses)
 const STAGE_GAP_PX = 20; // matches `gap-5` between the quick-look items
@@ -1055,6 +1056,9 @@ useEffect(() => {
               )}
             </div>
           </div>
+
+          {/* Where this person works: a closed globe card that opens on tap (Atelier). Delete this line to remove it. */}
+          <GlobeCard founder={founder} />
 
           {/* 4. Private Notes (5-row textarea, 400ms debounced autosave) */}
           <div className="p-5 rounded-2xl bg-[#090a0f] border border-[rgba(248,250,252,0.14)] space-y-2.5">

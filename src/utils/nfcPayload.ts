@@ -29,6 +29,8 @@ export function buildCardShareUrl(
     role: profile.role,
     company: profile.company,
     location: profile.location,
+    // a hidden city is never put on the shared card at all
+    baseCityId: profile.hideLocation ? undefined : profile.baseCityId,
     phone: profile.phone,
     email: profile.email,
     calendarUrl: profile.calendarUrl,
@@ -165,6 +167,7 @@ export function resolveCardFromInput(
               phone: data.phone || undefined,
               calendarUrl: data.calendarUrl || undefined,
               location: data.location || 'New York, NY',
+              baseCityId: Number.isInteger(data.baseCityId) && data.baseCityId > 0 ? data.baseCityId : undefined,
               metAt: {
                 date: today,
                 event: customEventName?.trim() || 'Sleeve Tap Exchange',

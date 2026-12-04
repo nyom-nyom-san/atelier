@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   X,
   Copy,
@@ -11,6 +11,7 @@ import {
   Cloud,
   LogOut,
   LogIn,
+  MapPin,
 } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import type { User } from 'firebase/auth';
@@ -20,6 +21,8 @@ import { TappdLogo } from './TappdLogo';
 import { PWAInstallButton } from './PWAInstallButton';
 import { ContactFields } from './ContactFields';
 import { useContactChecks } from '../hooks/useContactChecks';
+import { CityPicker } from './CityPicker';
+import { formatCityShort, loadCities } from '../data/cities';
 
 interface MeCardModalProps {
   profile: FounderProfile;
@@ -60,6 +63,8 @@ export const MeCardModal: React.FC<MeCardModalProps> = ({
     };
   });
 
+  const [showCityPicker, setShowCityPicker] = useState(false);
+  const [cityLabel, setCityLabel] = useState('');
   const [copiedLink, setCopiedLink] = useState(false);
   const [sharedFeedback, setSharedFeedback] = useState(false);
   const [showQrBackup, setShowQrBackup] = useState(false);
@@ -72,6 +77,27 @@ export const MeCardModal: React.FC<MeCardModalProps> = ({
   const [newGarmentType, setNewGarmentType] = useState<GarmentCategory>('overcoat');
   const [newGarmentLabel, setNewGarmentLabel] = useState('');
   const [newGarmentCuff, setNewGarmentCuff] = useState<'left-cuff' | 'right-cuff'>('left-cuff');
+
+  // "London, United Kingdom" for the saved city id (the city list loads the first time it is needed)
+  useEffect(() => {
+    const id = editProfile.baseCityId;
+    if (!id) {
+      setCityLabel('');
+      return;
+    }
+    let cancelled = false;
+    loadCities()
+      .then((data) => {
+        const city = data.byId.get(id);
+        if (!cancelled) setCityLabel(city ? formatCityShort(city) : '');
+      })
+      .catch(() => {
+        if (!cancelled) setCityLabel('');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [editProfile.baseCityId]);
 
   const garments = editProfile.garments || [];
   const activeGarment =
@@ -431,6 +457,39 @@ export const MeCardModal: React.FC<MeCardModalProps> = ({
               required
             />
           </div>
+
+          {/* Where you work: shown as a pin on the globe of people who open your card */}
+          <button
+            type="button"
+            onClick={() => setShowCityPicker(true)}
+            className="w-full min-h-[44px] bg-[#11131b] text-left px-3 rounded-xl border border-[rgba(248,250,252,0.14)] hover:border-[#38bdf8]/70 flex items-center gap-2.5 transition-colors duration-200"
+          >
+            <MapPin className="w-4 h-4 shrink-0 text-[#38bdf8]" strokeWidth={1.6} aria-hidden="true" />
+            <span className={`flex-1 truncate ${cityLabel ? 'text-[#f8fafc]' : 'text-[#8b91a1]'}`}>
+              {cityLabel ? `Based in ${cityLabel}` : 'Set the city you work in'}
+            </span>
+            {editProfile.hideLocation && cityLabel && (
+              <span className="shrink-0 text-[11px] font-mono-code text-[#8b91a1]">Hidden</span>
+            )}
+            <span className="shrink-0 text-[11px] font-mono-code text-[#8b91a1]">{cityLabel ? 'Change' : 'Set'}</span>
+          </button>
+          {showCityPicker && (
+            <CityPicker
+              initialCityId={editProfile.baseCityId}
+              initialHidden={editProfile.hideLocation}
+              onClose={() => setShowCityPicker(false)}
+              onSave={(r) => {
+                setEditProfile((prev) => ({
+                  ...prev,
+                  baseCityId: r.cityId,
+                  hideLocation: r.hidden,
+                  // the plain-text origin is only filled in when it was empty, never overwritten
+                  location: prev.location.trim() ? prev.location : r.label,
+                }));
+                setShowCityPicker(false);
+              }}
+            />
+          )}
 
           <ContactFields
             phone={editProfile.phone || ''}

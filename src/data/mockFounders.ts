@@ -25,6 +25,7 @@ export const INITIAL_FOUNDERS: FounderProfile[] = [
     github: 'https://github.com/cognitionmesh',
     calendarUrl: 'https://cal.com/elena-rostova/quick-sync',
     location: 'San Francisco, CA',
+    baseCityId: 5391959,
     metAt: {
       date: '2026-10-24',
       event: 'SF Tech Week',
@@ -57,6 +58,7 @@ export const INITIAL_FOUNDERS: FounderProfile[] = [
     phone: '212 555 6342',
     twitter: '@pbateman_mna',
     location: 'New York, NY',
+    baseCityId: 5128581,
     metAt: {
       date: '2026-11-02',
       event: 'Executive Capital Gala',
@@ -91,6 +93,7 @@ export const INITIAL_FOUNDERS: FounderProfile[] = [
     github: 'https://github.com/hypervect',
     calendarUrl: 'https://cal.com/m-thorne/15min',
     location: 'Palo Alto, CA',
+    baseCityId: 5380748,
     metAt: {
       date: '2026-10-18',
       event: 'YC Hardware & Infra Mixer',
@@ -123,6 +126,7 @@ export const INITIAL_FOUNDERS: FounderProfile[] = [
     phone: '510 642 1109',
     twitter: '@aris_vance',
     location: 'Berkeley, CA',
+    baseCityId: 5327684,
     metAt: {
       date: '2026-09-30',
       event: 'BioDesign Frontier Summit',
@@ -156,6 +160,7 @@ export const INITIAL_FOUNDERS: FounderProfile[] = [
     twitter: '@sophiachen_vc',
     calendarUrl: 'https://cal.com/sophia-apex/office-hours',
     location: 'San Francisco, CA',
+    baseCityId: 5391959,
     metAt: {
       date: '2026-11-04',
       event: 'Founders Dinner',
@@ -221,6 +226,7 @@ export const INITIAL_FOUNDERS: FounderProfile[] = [
     phone: '212 918 3400',
     twitter: '@chloedanvers',
     location: 'New York, NY',
+    baseCityId: 5128581,
     metAt: {
       date: '2026-10-12',
       event: 'Fintech Nexus Keynote',
