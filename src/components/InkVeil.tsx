@@ -7,6 +7,16 @@ export const INK_MS = 3000;
 const DROP_COUNT = 26;
 const MARGIN = 300; // filter/mask area beyond the screen, so the displaced edge never leaves a gap
 
+/**
+ * The wobbly, organic ink edge is drawn by a noise filter that has to be recalculated on every
+ * frame. A computer with a mouse can do that easily, but phones and tablets stutter, so they get
+ * the same ink with a smooth round edge instead. We check the kind of device, not the width, so a
+ * narrow computer window still gets the wobbly edge and a big tablet still gets the light one.
+ */
+function roughInkAllowed(): boolean {
+  return window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+}
+
 interface InkVeilProps {
   /** false = the veil covers the screen. Flip to true to let the ink spread and uncover the app. */
   run: boolean;
@@ -26,6 +36,7 @@ export const InkVeil: React.FC<InkVeilProps> = ({ run, originRef }) => {
   const uid = useId().replace(/[^a-zA-Z0-9]/g, '');
   const w = window.innerWidth;
   const h = window.innerHeight;
+  const rough = useMemo(roughInkAllowed, []);
 
   const blobRef = useRef<SVGCircleElement>(null);
   const dropsRef = useRef<SVGGElement>(null);
@@ -44,8 +55,7 @@ export const InkVeil: React.FC<InkVeilProps> = ({ run, originRef }) => {
     if (!run) return;
     const blob = blobRef.current;
     const dropEls = dropsRef.current?.children;
-    const displace = displaceRef.current;
-    if (!blob || !dropEls || !displace) return;
+    if (!blob || !dropEls) return;
 
     const rect = originRef.current?.getBoundingClientRect();
     const ox = rect ? rect.left + rect.width / 2 : w / 2;
@@ -61,7 +71,8 @@ export const InkVeil: React.FC<InkVeilProps> = ({ run, originRef }) => {
       onUpdate: (p) => {
         const r = p * maxR;
         blob.setAttribute('r', String(r));
-        displace.setAttribute('scale', String(Math.min(150, 30 + r * 0.55)));
+        // only exists on the wobbly-edge version
+        displaceRef.current?.setAttribute('scale', String(Math.min(150, 30 + r * 0.55)));
         drops.forEach((d, i) => {
           const el = dropEls[i];
           if (!el) return;
@@ -82,14 +93,16 @@ export const InkVeil: React.FC<InkVeilProps> = ({ run, originRef }) => {
     <svg aria-hidden="true" className="absolute inset-0 w-full h-full pointer-events-none"
          viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none">
       <defs>
-        <filter id={`ink-${uid}`} filterUnits="userSpaceOnUse" {...area}>
-          <feTurbulence type="fractalNoise" baseFrequency="0.022 0.026" numOctaves="3" seed="5" result="noise" />
-          <feDisplacementMap ref={displaceRef} in="SourceGraphic" in2="noise" scale="30" xChannelSelector="R" yChannelSelector="G" />
-          <feGaussianBlur stdDeviation="0.6" />
-        </filter>
+        {rough && (
+          <filter id={`ink-${uid}`} filterUnits="userSpaceOnUse" {...area}>
+            <feTurbulence type="fractalNoise" baseFrequency="0.022 0.026" numOctaves="3" seed="5" result="noise" />
+            <feDisplacementMap ref={displaceRef} in="SourceGraphic" in2="noise" scale="30" xChannelSelector="R" yChannelSelector="G" />
+            <feGaussianBlur stdDeviation="0.6" />
+          </filter>
+        )}
         <mask id={`hole-${uid}`} maskUnits="userSpaceOnUse" {...area}>
           <rect {...area} fill="#fff" />
-          <g fill="#000">
+          <g fill="#000" filter={rough ? `url(#ink-${uid})` : undefined}>
             <circle ref={blobRef} cx={w / 2} cy={h * 0.4} r="0" />
             <g ref={dropsRef}>
               {drops.map((_, i) => (
