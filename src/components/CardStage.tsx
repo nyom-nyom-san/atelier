@@ -30,6 +30,7 @@ import { loadSavedNote, saveNote } from '../utils/nfcPayload';
 import { TappdLogo } from './TappdLogo';
 import { HoldToConfirmButton } from './HoldToConfirmButton';
 import { MetContextLine } from './MetContextLine';
+import { PolaroidSnap } from './PolaroidSnap';
 
 // Scroll-collapse of the quick-look area (px of page scroll over which each part collapses)
 const STAGE_GAP_PX = 20; // matches `gap-5` between the quick-look items
@@ -822,6 +823,7 @@ useEffect(() => {
 
           {/* Context cue (automatic): when / how you met. Delete this line to remove the feature. */}
           <MetContextLine founder={founder} />
+          <PolaroidSnap founder={founder} />
 
           {/* 2. Category Slider with #38bdf8 Blue Hover Glow & Contextual Confirm Button */}
           {availableDecks.length > 0 && onChangeDeck && (() => {

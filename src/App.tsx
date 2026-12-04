@@ -18,6 +18,7 @@ import { AtelierTransition } from './components/AtelierTransition';
 import { PlanCard } from './components/PlanCard';
 import { chargeAtelierPlan, createDemoReceipt, type BillingCycle, type PaymentReceiptData,  } from './services/payment';   
 import { applyTier, getStoredTier, type Tier } from './theme/atelierTheme';
+import { OPEN_PLAN_CARD_EVENT } from './services/snaps';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { playNfcTapChime } from './utils/audio';
 import { deleteNote, resolveCardFromInputAsync, saveNote } from './utils/nfcPayload';
@@ -175,6 +176,15 @@ export default function App() {
       if (tier === 'free') setShowPlanCard(true);
       else setTierTransition('downgrade');
     };
+
+    useEffect(() => {
+      const open = () => {
+        if (tier === 'free' && !tierTransition) setShowPlanCard(true);
+      };
+      window.addEventListener(OPEN_PLAN_CARD_EVENT, open);
+      return () => window.removeEventListener(OPEN_PLAN_CARD_EVENT, open);
+    }, [tier, tierTransition]);
+
     const handlePayNow = (cycle: BillingCycle) => {
       setShowPlanCard(false);
       // DEMO receipt. TODO(payment API): use the receipt the server returns once the charge is approved.
