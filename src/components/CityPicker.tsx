@@ -25,6 +25,8 @@ export interface CityPickerResult {
 interface CityPickerProps {
   initialCityId?: number;
   initialHidden?: boolean;
+  /** picking for someone else's card: different wording, no "hide my location" switch */
+  forContact?: boolean;
   onSave: (result: CityPickerResult) => void;
   onClose: () => void;
 }
@@ -39,7 +41,7 @@ const ROW =
  * search box (it searches all ~24,000 cities). Saves a city id and a hide switch, never typed text.
  * Pure front end: where the result is stored is up to the caller (see MeCardModal).
  */
-export const CityPicker: React.FC<CityPickerProps> = ({ initialCityId, initialHidden = false, onSave, onClose }) => {
+export const CityPicker: React.FC<CityPickerProps> = ({ initialCityId, initialHidden = false, forContact = false, onSave, onClose }) => {
   const [data, setData] = useState<CityData | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [step, setStep] = useState<Step>(initialCityId ? 'confirm' : 'continent');
@@ -106,7 +108,7 @@ export const CityPicker: React.FC<CityPickerProps> = ({ initialCityId, initialHi
 
   const title =
     step === 'continent'
-      ? 'Where do you work?'
+      ? forContact ? 'Where do they work?' : 'Where do you work?'
       : step === 'country'
         ? 'Which country?'
         : step === 'city'
@@ -146,7 +148,9 @@ export const CityPicker: React.FC<CityPickerProps> = ({ initialCityId, initialHi
         <h2 className="mt-3 text-[26px] font-medium tracking-tight text-[#f8fafc]">{title}</h2>
         {step === 'continent' && (
           <p className="mt-2 text-[13px] leading-relaxed text-[#9aa0b0]">
-            Pick where you work. It puts a pin on the globe of people who open your card.
+            {forContact
+              ? 'Pick where they work. It puts a pin on the globe on their card.'
+              : 'Pick where you work. It puts a pin on the globe of people who open your card.'}
           </p>
         )}
 
@@ -260,25 +264,27 @@ export const CityPicker: React.FC<CityPickerProps> = ({ initialCityId, initialHi
               <p className="mt-1.5 text-[19px] font-medium text-[#f8fafc]">{formatCityLong(picked)}</p>
             </div>
 
-            <div className="mt-4 px-4 py-3.5 rounded-2xl bg-[#090a0f] border border-[rgba(248,250,252,0.14)] flex items-center justify-between gap-4">
-              <div className="min-w-0">
-                <p className="text-[15px] text-[#f8fafc]">Hide my location</p>
-                <p className="mt-0.5 text-[12px] leading-snug text-[#9aa0b0]">Your city stays off the card other people receive.</p>
+            {!forContact && (
+              <div className="mt-4 px-4 py-3.5 rounded-2xl bg-[#090a0f] border border-[rgba(248,250,252,0.14)] flex items-center justify-between gap-4">
+                <div className="min-w-0">
+                  <p className="text-[15px] text-[#f8fafc]">Hide my location</p>
+                  <p className="mt-0.5 text-[12px] leading-snug text-[#9aa0b0]">Your city stays off the card other people receive.</p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={hidden}
+                  aria-label="Hide my location"
+                  onClick={() => setHidden((v) => !v)}
+                  className={`shrink-0 w-[52px] h-8 p-[3px] rounded-full flex items-center transition-colors duration-200 ${hidden ? 'bg-[#38bdf8] justify-end' : 'bg-[rgba(248,250,252,0.16)] justify-start'}`}
+                >
+                  <span className="w-[26px] h-[26px] rounded-full bg-[#f8fafc]" />
+                </button>
               </div>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={hidden}
-                aria-label="Hide my location"
-                onClick={() => setHidden((v) => !v)}
-                className={`shrink-0 w-[52px] h-8 p-[3px] rounded-full flex items-center transition-colors duration-200 ${hidden ? 'bg-[#38bdf8] justify-end' : 'bg-[rgba(248,250,252,0.16)] justify-start'}`}
-              >
-                <span className="w-[26px] h-[26px] rounded-full bg-[#f8fafc]" />
-              </button>
-            </div>
+            )}
 
             <p className="mt-4 text-center text-[12px] leading-relaxed text-[#9aa0b0]">
-              City level only. You can change it any time from your own card.
+              {forContact ? 'City level only.' : 'City level only. You can change it any time from your own card.'}
             </p>
 
             <button
@@ -286,7 +292,7 @@ export const CityPicker: React.FC<CityPickerProps> = ({ initialCityId, initialHi
               onClick={() => onSave({ cityId: picked.id, hidden, label: formatCityShort(picked) })}
               className="mt-6 w-full min-h-[50px] rounded-xl bg-[#38bdf8] text-[#030305] text-sm font-semibold"
             >
-              Save my city
+              {forContact ? 'Save city' : 'Save my city'}
             </button>
             <button
               type="button"

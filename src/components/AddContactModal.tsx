@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { X, Plus } from 'lucide-react';
+import { X, Plus, MapPin } from 'lucide-react';
 import { FounderProfile } from '../types';
 import { ContactFields } from './ContactFields';
 import { useContactChecks } from '../hooks/useContactChecks';
+import { CityPicker } from './CityPicker';
 
 interface AddContactModalProps {
   availableDecks?: string[];
@@ -21,6 +22,8 @@ export const AddContactModal: React.FC<AddContactModalProps> = ({
   const [role, setRole] = useState('');
   const [company, setCompany] = useState('');
   const [location, setLocation] = useState('');
+  const [baseCity, setBaseCity] = useState<{ id: number; label: string } | null>(null);
+  const [showCityPicker, setShowCityPicker] = useState(false);
   const [deck, setDeck] = useState(() =>
     defaultDeck && availableDecks.includes(defaultDeck)
       ? defaultDeck
@@ -74,7 +77,8 @@ export const AddContactModal: React.FC<AddContactModalProps> = ({
       email: contact.email,
       phone: contact.phone || undefined,
       calendarUrl: calendarUrl.trim() || undefined,
-      location: location.trim() || 'New York, NY',
+      location: location.trim() || baseCity?.label || 'New York, NY',
+      baseCityId: baseCity?.id,
       metAt: {
         date: new Date().toISOString().slice(0, 10),
         event: eventMet.trim() || 'Direct Entry',
@@ -156,6 +160,19 @@ export const AddContactModal: React.FC<AddContactModalProps> = ({
               className="min-h-[44px] bg-[#11131b] text-[#f8fafc] placeholder-[#8b91a1] px-3 rounded-xl border border-[rgba(248,250,252,0.14)] focus:border-[#cbd5e1] focus:outline-none"
             />
           </div>
+
+          {/* City for the globe card on this contact's page */}
+          <button
+            type="button"
+            onClick={() => setShowCityPicker(true)}
+            className="w-full min-h-[44px] bg-[#11131b] text-left px-3 rounded-xl border border-[rgba(248,250,252,0.14)] hover:border-[#38bdf8]/70 flex items-center gap-2.5"
+          >
+            <MapPin className="w-4 h-4 shrink-0 text-[#38bdf8]" strokeWidth={1.6} aria-hidden="true" />
+            <span className={`flex-1 truncate ${baseCity ? 'text-[#f8fafc]' : 'text-[#8b91a1]'}`}>
+              {baseCity ? `Based in ${baseCity.label}` : 'Set their city (for the globe)'}
+            </span>
+            <span className="shrink-0 text-[11px] font-mono-code text-[#8b91a1]">{baseCity ? 'Change' : 'Set'}</span>
+          </button>
 
           <ContactFields
             phone={phone}
@@ -278,6 +295,18 @@ export const AddContactModal: React.FC<AddContactModalProps> = ({
             <span>Add to Deck</span>
           </button>
         </form>
+
+        {showCityPicker && (
+          <CityPicker
+            forContact
+            initialCityId={baseCity?.id}
+            onClose={() => setShowCityPicker(false)}
+            onSave={(r) => {
+              setBaseCity({ id: r.cityId, label: r.label });
+              setShowCityPicker(false);
+            }}
+          />
+        )}
       </div>
     </div>
   );
