@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { AnimatePresence, animate, motion, useReducedMotion } from 'motion/react';
 import { Check, X } from 'lucide-react';
 import { ATELIER_PRICE, YEARLY_SAVE_PERCENT, type BillingCycle } from '../services/payment';
 
@@ -22,28 +22,49 @@ const FEATURES = [
 
 // Blue = free version, purple = Atelier. Half of the edge is blue, half is purple, and the whole
 // thing keeps turning. Inline colours on purpose, so the theme remap never touches this card.
-const RING =
-  'conic-gradient(from 0deg, #38bdf8 0%, #38bdf8 12%, #8b5cf6 38%, #a78bfa 62%, #38bdf8 88%, #38bdf8 100%)';
-const SPIN = { duration: 7, ease: 'linear' as const, repeat: Infinity };
+// --a is the angle the gradient starts from; it is changed 60 times a second while the card is open.
+const GRADIENT =
+  'conic-gradient(from var(--a, 0deg), #38bdf8 0%, #38bdf8 12%, #8b5cf6 38%, #a78bfa 62%, #38bdf8 88%, #38bdf8 100%)';
+
+// The glow is the same turning gradient, seen through a soft-edged mask. The mask is a picture
+// that is drawn once and never changes, so the phone does not have to blur anything each frame.
+const GLOW_REACH = 44; // px the glow spreads beyond the card
+const GLOW_MASK = (() => {
+  const w = 360 + GLOW_REACH * 2;
+  const h = 700 + GLOW_REACH * 2;
+  const inset = GLOW_REACH - 6;
+  const svg =
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">` +
+    `<filter id="b" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="14"/></filter>` +
+    `<rect x="${inset}" y="${inset}" width="${w - inset * 2}" height="${h - inset * 2}" rx="34" fill="#fff" filter="url(#b)"/></svg>`;
+  return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
+})();
 
 const MUTED = '#a29db8';
 const SANS = { fontFamily: 'var(--font-sans)' };
-
-/** A big square holding the gradient, centred and rotating. The card's rounded box crops it. */
-const Spinner: React.FC<{ spin: boolean }> = ({ spin }) => (
-  <motion.div
-    aria-hidden="true"
-    className="absolute left-1/2 top-1/2 w-[220%] aspect-square"
-    style={{ x: '-50%', y: '-50%', background: RING }}
-    animate={spin ? { rotate: 360 } : undefined}
-    transition={SPIN}
-  />
-);
 
 export const PlanCard: React.FC<PlanCardProps> = ({ onClose, onPay }) => {
   const reduceMotion = useReducedMotion();
   const cardRef = useRef<HTMLDivElement>(null);
   const [cycle, setCycle] = useState<BillingCycle>('monthly');
+  const ringRef = useRef<HTMLDivElement>(null);
+  const glowRef = useRef<HTMLDivElement>(null);
+
+  // Turn the gradient. Reduced motion: it stays still.
+  useEffect(() => {
+    if (reduceMotion) return;
+    const controls = animate(0, 360, {
+      duration: 7,
+      ease: 'linear',
+      repeat: Infinity,
+      onUpdate: (v) => {
+        const angle = `${v}deg`;
+        ringRef.current?.style.setProperty('--a', angle);
+        glowRef.current?.style.setProperty('--a', angle);
+      },
+    });
+    return () => controls.stop();
+  }, [reduceMotion]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -82,16 +103,24 @@ export const PlanCard: React.FC<PlanCardProps> = ({ onClose, onPay }) => {
       >
         {/* soft glow around the card */}
         <div
+          ref={glowRef}
           aria-hidden="true"
-          className="absolute -inset-3 rounded-[40px] overflow-hidden opacity-70 pointer-events-none"
-          style={{ filter: 'blur(22px)' }}
-        >
-          <Spinner spin={!reduceMotion} />
-        </div>
+          className="absolute pointer-events-none opacity-80"
+          style={{
+            inset: -GLOW_REACH,
+            background: GRADIENT,
+            WebkitMaskImage: GLOW_MASK,
+            maskImage: GLOW_MASK,
+            WebkitMaskSize: '100% 100%',
+            maskSize: '100% 100%',
+            WebkitMaskRepeat: 'no-repeat',
+            maskRepeat: 'no-repeat',
+          }}
+        />
 
         {/* thin bright edge: the gradient shows through the 1.5px gap around the inner panel */}
-        <div className="relative rounded-[28px] overflow-hidden p-[1.5px]">
-          <Spinner spin={!reduceMotion} />
+        <div className="relative rounded-[28px] p-[1.5px]">
+          <div ref={ringRef} aria-hidden="true" className="absolute inset-0 rounded-[28px]" style={{ background: GRADIENT }} />
 
           <div
             className="relative rounded-[26.5px] px-6 pt-6 pb-5 max-h-[calc(100dvh-40px)] overflow-y-auto"
