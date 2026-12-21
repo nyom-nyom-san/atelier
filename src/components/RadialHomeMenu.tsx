@@ -199,55 +199,28 @@ export const RadialHomeMenu: React.FC<RadialHomeMenuProps> = ({
                         onClick={item.onClick}
                         aria-label={item.ariaLabel}
                         title={item.label}
-                        className="pointer-events-auto w-12 h-12 rounded-full p-[1.5px] tappd-glow-fill transition-transform duration-200 hover:scale-105 active:scale-90"
+                        className="pointer-events-auto w-12 h-12 rounded-full flex items-center justify-center transition-transform duration-200 hover:scale-105 active:scale-90 border"
                         style={{
+                          background: 'linear-gradient(160deg, var(--menu-tap-a, #6cb8ee) 0%, var(--menu-tap-b, #4394d3) 100%)',
+                          borderColor: 'var(--menu-tap-ring, #b4dcf6)',
                           boxShadow:
-                            '0 0 18px rgba(254, 215, 170, 0.36), 0 0 26px rgba(245, 163, 255, 0.34)',
+                            '0 0 18px var(--menu-tap-glow, rgba(125, 190, 240, 0.5)), 0 8px 24px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.35)',
                         }}
                       >
-                        <span className="w-full h-full rounded-full bg-[#090b10] flex items-center justify-center">
-                          <svg
-                            viewBox="0 0 24 24"
-                            className="w-[19px] h-[19px] rotate-90"
-                            fill="none"
-                            strokeWidth={1.75}
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            style={{
-                              filter:
-                                'drop-shadow(0 0 6px rgba(254, 215, 170, 0.4)) drop-shadow(0 0 10px rgba(245, 163, 255, 0.35))',
-                            }}
-                          >
-                            <defs>
-                              <linearGradient
-                                id="tappd-tap-icon-glow"
-                                gradientUnits="userSpaceOnUse"
-                                x1="0"
-                                y1="12"
-                                x2="24"
-                                y2="12"
-                              >
-                                <stop offset="0%" stopColor="#fef08a" />
-                                <stop offset="30%" stopColor="#fed7aa" />
-                                <stop offset="60%" stopColor="#fecdd3" />
-                                <stop offset="85%" stopColor="#f5a3ff" />
-                                <stop offset="100%" stopColor="#fff7d6" />
-                                {!shouldReduceMotion && (
-                                  <animateTransform
-                                    attributeName="gradientTransform"
-                                    type="translate"
-                                    values="-14 0; 14 0; -14 0"
-                                    dur="6s"
-                                    repeatCount="indefinite"
-                                  />
-                                )}
-                              </linearGradient>
-                            </defs>
-                            <path d="M5 12.55a11 11 0 0 1 14.08 0" stroke="url(#tappd-tap-icon-glow)" />
-                            <path d="M8.53 16.11a6 6 0 0 1 6.95 0" stroke="url(#tappd-tap-icon-glow)" />
-                            <path d="M12 20h.01" stroke="url(#tappd-tap-icon-glow)" />
-                          </svg>
-                        </span>
+                        <svg
+                          viewBox="0 0 24 24"
+                          className="w-[19px] h-[19px] rotate-90"
+                          fill="none"
+                          stroke="#ffffff"
+                          strokeWidth={1.75}
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          style={{ filter: 'drop-shadow(0 0 4px rgba(255, 255, 255, 0.4))' }}
+                        >
+                          <path d="M5 12.55a11 11 0 0 1 14.08 0" />
+                          <path d="M8.53 16.11a6 6 0 0 1 6.95 0" />
+                          <path d="M12 20h.01" />
+                        </svg>
                       </button>
                     ) : (
                       <button
@@ -255,7 +228,12 @@ export const RadialHomeMenu: React.FC<RadialHomeMenuProps> = ({
                         onClick={item.onClick}
                         aria-label={item.ariaLabel}
                         title={item.label}
-                        className="pointer-events-auto w-12 h-12 rounded-full flex items-center justify-center transition-all duration-200 hover:scale-105 active:scale-90 border bg-[#12141c] border-slate-500/70 hover:border-[#38bdf8]/80 hover:shadow-[0_0_18px_rgba(56,189,248,0.35)] text-[#f8fafc] shadow-[0_8px_24px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.18)]"
+                        className="pointer-events-auto w-12 h-12 rounded-full flex items-center justify-center transition-all duration-200 hover:scale-105 hover:brightness-110 active:scale-90 border text-[#f8fafc]"
+                        style={{
+                          background: 'var(--menu-sat-bg, #2040a0)',
+                          borderColor: 'var(--menu-sat-border, rgba(255, 255, 255, 0.24))',
+                          boxShadow: '0 8px 24px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.16)',
+                        }}
                       >
                         {Icon && <Icon className="w-[18px] h-[18px]" strokeWidth={1.5} />}
                       </button>
@@ -352,14 +330,15 @@ export const RadialHomeMenu: React.FC<RadialHomeMenuProps> = ({
               setIsOpen((prev) => !prev);
             }}
             className={`relative w-14 h-14 rounded-full flex items-center justify-center transition-all duration-300 ${
-              isOpen ? 'p-[1.5px] tappd-glow-fill' : ''
+              isOpen ? 'p-[2px]' : ''
             }`}
             style={{
               WebkitTouchCallout: 'none',
               userSelect: 'none',
               touchAction: 'manipulation',
+              background: isOpen ? 'var(--menu-x-ring, #5099ce)' : undefined,
               boxShadow: isOpen
-                ? '0 0 24px rgba(254, 215, 170, 0.44), 0 0 34px rgba(245, 163, 255, 0.38), 0 10px 28px rgba(0, 0, 0, 0.92)'
+                ? '0 0 22px var(--menu-x-glow, rgba(80, 153, 206, 0.45)), 0 10px 28px rgba(0, 0, 0, 0.6)'
                 : '0 8px 26px rgba(0, 0, 0, 0.9)',
             }}
             title={isOpen ? 'Close navigation menu' : 'Open navigation menu'}
@@ -374,8 +353,8 @@ export const RadialHomeMenu: React.FC<RadialHomeMenuProps> = ({
                   className="w-full h-full rounded-full flex items-center justify-center"
                   style={{
                     background:
-                      'radial-gradient(circle at 32% 24%, var(--menu-btn-a, #181c28) 0%, var(--menu-btn-b, #090b10) 62%, var(--menu-btn-c, #040508) 100%)',
-                    boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.16)',
+                      'radial-gradient(circle at 70% 28%, var(--menu-x-a, #2a4bb0) 0%, var(--menu-x-b, #19368f) 70%)',
+                    boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.14)',
                   }}
                   initial={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, rotate: -ICON_TWIST_DEG, scale: 0.6 }}
                   animate={{ opacity: 1, rotate: 0, scale: 1 }}
