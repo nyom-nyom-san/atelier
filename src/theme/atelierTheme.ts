@@ -72,9 +72,16 @@ const TRANSLUCENT: Record<string, [number, number, number]> = {
 const TIER_VARIABLES = `${SCOPE}{
   --accent-rgb: 139 92 246;
   --base-rgb: 7 6 13;
-  --menu-btn-a: #211d31;
-  --menu-btn-b: #13111c;
-  --menu-btn-c: #08070f;
+  --menu-sat-bg: #5120a0;
+  --menu-sat-border: rgba(255, 255, 255, 0.24);
+  --menu-tap-a: #726cee;
+  --menu-tap-b: #4d43d3;
+  --menu-tap-ring: #b6b4f6;
+  --menu-tap-glow: rgba(139, 92, 246, 0.55);
+  --menu-x-a: #5e2ab0;
+  --menu-x-b: #47198f;
+  --menu-x-ring: #8f7be8;
+  --menu-x-glow: rgba(139, 92, 246, 0.5);
 }
 ${SCOPE} [style*="rgb(11, 12, 19)"]{ background: linear-gradient(180deg, #0b0a12 0%, #07060d 100%) !important; }
 `;
