@@ -5,6 +5,8 @@ import { hapticTapSelection } from '../utils/audio';
 
 const LONG_PRESS_MS = 700; // how long to hold the logo to switch version
 const HOLD_RING_DELAY_MS = 180; // ring appears after this, so ordinary taps never flash it
+const ICON_TWIST_DEG = 180; // logo <-> X twist: clockwise on open, reverse on close
+const ICON_TWIST_TRANSITION = { type: 'spring', stiffness: 260, damping: 22, mass: 0.9 } as const;
 
 interface RadialHomeMenuProps {
   enableDockLayout?: boolean;
@@ -153,7 +155,7 @@ export const RadialHomeMenu: React.FC<RadialHomeMenuProps> = ({
                     initial={
                       shouldReduceMotion
                         ? { opacity: 0, x: targetX, y: targetY, scale: 1, rotate: 0 }
-                        : { opacity: 0, scale: 0.45, x: 0, y: 0, rotate: -135 }
+                        : { opacity: 0, scale: 0.45, x: 0, y: 0, rotate: 135 }
                     }
                     animate={{
                       opacity: 1,
@@ -170,7 +172,7 @@ export const RadialHomeMenu: React.FC<RadialHomeMenuProps> = ({
                             scale: 0.45,
                             x: 0,
                             y: 0,
-                            rotate: -120,
+                            rotate: 120,
                             transition: {
                               duration: 0.18,
                               delay: exitDelay,
@@ -341,8 +343,6 @@ export const RadialHomeMenu: React.FC<RadialHomeMenuProps> = ({
             }}
             whileHover={shouldReduceMotion ? undefined : { scale: 1.07 }}
             whileTap={shouldReduceMotion ? undefined : { scale: 0.93 }}
-            animate={shouldReduceMotion ? undefined : { rotate: isOpen ? 90 : 0 }}
-            transition={{ type: 'spring', stiffness: 320, damping: 24 }}
             onClick={() => {
               if (longPressFiredRef.current) {
                 longPressFiredRef.current = false; // the press was a long-press, not a tap
@@ -366,25 +366,42 @@ export const RadialHomeMenu: React.FC<RadialHomeMenuProps> = ({
             aria-label={isOpen ? 'Close navigation menu' : 'Open navigation menu'}
             aria-expanded={isOpen}
           >
-            {isOpen ? (
-              <span
-                className="w-full h-full rounded-full flex items-center justify-center"
-                style={{
-                  background:
-                    'radial-gradient(circle at 32% 24%, var(--menu-btn-a, #181c28) 0%, var(--menu-btn-b, #090b10) 62%, var(--menu-btn-c, #040508) 100%)',
-                  boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.16)',
-                }}
-              >
-                <X className="w-5 h-5 text-[#f8fafc]" strokeWidth={1.6} />
-              </span>
-            ) : (
-              <img
-                src="/assets/tappd-app-logo.png"
-                alt="Tappd Home Menu"
-                draggable={false}
-                className="w-full h-full object-contain scale-[1.22] pointer-events-none select-none"
-              />
-            )}
+            {/* Icon twist: opening turns clockwise (logo spins out, X spins in); closing reverses it */}
+            <AnimatePresence mode="popLayout" initial={false}>
+              {isOpen ? (
+                <motion.span
+                  key="close"
+                  className="w-full h-full rounded-full flex items-center justify-center"
+                  style={{
+                    background:
+                      'radial-gradient(circle at 32% 24%, var(--menu-btn-a, #181c28) 0%, var(--menu-btn-b, #090b10) 62%, var(--menu-btn-c, #040508) 100%)',
+                    boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.16)',
+                  }}
+                  initial={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, rotate: -ICON_TWIST_DEG, scale: 0.6 }}
+                  animate={{ opacity: 1, rotate: 0, scale: 1 }}
+                  exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, rotate: -ICON_TWIST_DEG, scale: 0.6 }}
+                  transition={ICON_TWIST_TRANSITION}
+                >
+                  <X className="w-5 h-5 text-[#f8fafc]" strokeWidth={1.6} />
+                </motion.span>
+              ) : (
+                <motion.span
+                  key="logo"
+                  className="w-full h-full flex items-center justify-center"
+                  initial={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, rotate: ICON_TWIST_DEG, scale: 0.6 }}
+                  animate={{ opacity: 1, rotate: 0, scale: 1 }}
+                  exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, rotate: ICON_TWIST_DEG, scale: 0.6 }}
+                  transition={ICON_TWIST_TRANSITION}
+                >
+                  <img
+                    src="/assets/tappd-app-logo.png"
+                    alt="Tappd Home Menu"
+                    draggable={false}
+                    className="w-full h-full object-contain scale-[1.22] pointer-events-none select-none"
+                  />
+                </motion.span>
+              )}
+            </AnimatePresence>
           </motion.button>
         </motion.div>
       </div>
